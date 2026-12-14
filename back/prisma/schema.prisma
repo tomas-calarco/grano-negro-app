@@ -1,0 +1,129 @@
+// Esquema de datos de Grano Negro App.
+// Pedidos e ítems se usan desde la etapa 2; ya quedan definidos.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Rol {
+  CLIENTE
+  REPARTIDOR
+  LOCAL
+}
+
+enum EstadoPedido {
+  RECIBIDO
+  EN_PREPARACION
+  LISTO
+  EN_CAMINO
+  ENTREGADO
+  CANCELADO
+}
+
+enum TipoEntrega {
+  RETIRO
+  ENVIO
+}
+
+enum MedioPago {
+  EFECTIVO
+  MERCADO_PAGO
+}
+
+model Usuario {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  nombre       String
+  passwordHash String
+  rol          Rol      @default(CLIENTE)
+  telefono     String?
+  creadoEn     DateTime @default(now())
+
+  pedidos  Pedido[] @relation("PedidosCliente")
+  entregas Pedido[] @relation("PedidosRepartidor")
+}
+
+model Categoria {
+  id        Int        @id @default(autoincrement())
+  nombre    String     @unique
+  orden     Int        @default(0)
+  productos Producto[]
+}
+
+model Producto {
+  id          Int      @id @default(autoincrement())
+  nombre      String
+  descripcion String
+  // Precio en pesos enteros (sin centavos)
+  precio      Int
+  imagen      String?
+  disponible  Boolean  @default(true)
+  orden       Int      @default(0)
+  categoriaId Int
+  categoria   Categoria @relation(fields: [categoriaId], references: [id])
+  // Grupos de opciones que aplican a este producto (tamaño, leche, shot extra)
+  grupos      GrupoOpciones[]
+  items       ItemPedido[]
+}
+
+// Un grupo de opciones, por ejemplo "Tamaño" (elegir una) o "Extras" (varias)
+model GrupoOpciones {
+  id        Int        @id @default(autoincrement())
+  nombre    String     @unique
+  // true: hay que elegir exactamente una; false: se pueden elegir varias o ninguna
+  unica     Boolean    @default(true)
+  orden     Int        @default(0)
+  opciones  Opcion[]
+  productos Producto[]
+}
+
+model Opcion {
+  id      Int           @id @default(autoincrement())
+  nombre  String
+  // Lo que suma al precio del producto (puede ser 0)
+  recargo Int           @default(0)
+  grupoId Int
+  grupo   GrupoOpciones @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+
+  @@unique([grupoId, nombre])
+}
+
+model Pedido {
+  id            Int          @id @default(autoincrement())
+  estado        EstadoPedido @default(RECIBIDO)
+  tipoEntrega   TipoEntrega
+  medioPago     MedioPago    @default(EFECTIVO)
+  direccion     String?
+  lat           Float?
+  lng           Float?
+  // Total calculado en el servidor, nunca el que manda el navegador
+  total         Int
+  notas         String?
+  creadoEn      DateTime     @default(now())
+  actualizadoEn DateTime     @updatedAt
+
+  clienteId    Int
+  cliente      Usuario  @relation("PedidosCliente", fields: [clienteId], references: [id])
+  repartidorId Int?
+  repartidor   Usuario? @relation("PedidosRepartidor", fields: [repartidorId], references: [id])
+
+  items ItemPedido[]
+}
+
+model ItemPedido {
+  id             Int    @id @default(autoincrement())
+  cantidad       Int
+  // Precio unitario con recargos, copiado al momento del pedido
+  precioUnitario Int
+  // Opciones elegidas como texto, por ejemplo ["Grande", "Leche de avena"]
+  opciones       Json   @default("[]")
+
+  pedidoId   Int
+  pedido     Pedido   @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  productoId Int
+  producto   Producto @relation(fields: [productoId], references: [id])
+}
