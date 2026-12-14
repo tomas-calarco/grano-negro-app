@@ -14,6 +14,7 @@ type PedidoRepartidor = {
   direccion: string | null;
   notas: string | null;
   total: number;
+  medioPago: 'EFECTIVO' | 'MERCADO_PAGO';
   cliente: { nombre: string; telefono: string | null };
   items: { id: number; cantidad: number; producto: { nombre: string } }[];
 };
@@ -147,7 +148,9 @@ function DatosPedido({ pedido }: { pedido: PedidoRepartidor }) {
         Para {pedido.cliente.nombre} · {pedido.items.map((i) => `${i.cantidad}× ${i.producto.nombre}`).join(', ')}
       </Text>
       {pedido.notas ? <Text style={[tipo.acento, { color: color.crema, fontSize: 16 }]}>“{pedido.notas}”</Text> : null}
-      <Text style={[tipo.chico, { color: color.crema }]}>Cobrar en efectivo: {formatoPrecio(pedido.total)}</Text>
+      <Text style={[tipo.chico, { color: pedido.medioPago === 'MERCADO_PAGO' ? color.exito : color.crema }]}>
+        {pedido.medioPago === 'MERCADO_PAGO' ? 'Ya está pagado con Mercado Pago: no cobres nada' : `Cobrar en efectivo: ${formatoPrecio(pedido.total)}`}
+      </Text>
     </>
   );
 }

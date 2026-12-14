@@ -155,7 +155,12 @@ const estilos = StyleSheet.create({
 // ---- Etapa 2: piezas del pedido ----
 
 // Cómo ve el cliente cada estado. Con envío, "Listo" (esperando al repartidor) se sigue mostrando como "Preparando".
-export function textoEstado(estado: string, tipoEntrega: 'RETIRO' | 'ENVIO'): { texto: string; fondo: string } {
+export function textoEstado(
+  estado: string,
+  tipoEntrega: 'RETIRO' | 'ENVIO',
+  estadoPago?: string | null,
+): { texto: string; fondo: string } {
+  if (estado === 'RECIBIDO' && estadoPago === 'PENDIENTE') return { texto: 'Esperando el pago', fondo: color.aviso };
   switch (estado) {
     case 'RECIBIDO':
       return { texto: 'Esperando confirmación', fondo: color.textoSuave };
@@ -177,8 +182,16 @@ export function textoEstado(estado: string, tipoEntrega: 'RETIRO' | 'ENVIO'): { 
 }
 
 // El estado siempre va con texto, no solo con color
-export function EstadoBadge({ estado, tipoEntrega }: { estado: string; tipoEntrega: 'RETIRO' | 'ENVIO' }) {
-  const e = textoEstado(estado, tipoEntrega);
+export function EstadoBadge({
+  estado,
+  tipoEntrega,
+  estadoPago,
+}: {
+  estado: string;
+  tipoEntrega: 'RETIRO' | 'ENVIO';
+  estadoPago?: string | null;
+}) {
+  const e = textoEstado(estado, tipoEntrega, estadoPago);
   return (
     <View style={[estilosPedido.badge, { backgroundColor: e.fondo }]}>
       <Text style={[tipo.etiqueta, { color: color.espresso }]}>{e.texto}</Text>

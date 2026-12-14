@@ -57,6 +57,8 @@ export type Pedido = {
   estado: EstadoPedido;
   tipoEntrega: 'RETIRO' | 'ENVIO';
   medioPago: 'EFECTIVO' | 'MERCADO_PAGO';
+  estadoPago: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | null;
+  urlPago: string | null;
   direccion: string | null;
   notas: string | null;
   costoEnvio: number;

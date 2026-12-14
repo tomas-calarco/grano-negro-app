@@ -1,7 +1,7 @@
 import { RUTA_CARTA } from '@/lib/rutas';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BuscadorDireccion } from '@/componentes/buscador-direccion';
 import { Acento, Boton, Campo, Contador, MensajeError, Pantalla, Titulo, Vacio } from '@/componentes/ui';
 import { api, formatoPrecio, type Pedido } from '@/lib/api';
@@ -14,7 +14,8 @@ type Entrega = 'RETIRO' | 'ENVIO';
 
 export default function Carrito() {
   const { token } = useSesion();
-  const { costoEnvio, local, radioEnvioKm } = useCarta();
+  const { costoEnvio, local, radioEnvioKm, mercadoPago } = useCarta();
+  const [medioPago, setMedioPago] = useState<'EFECTIVO' | 'MERCADO_PAGO'>('EFECTIVO');
   const { items, subtotal, cambiarCantidad, vaciar } = useCarrito();
   const [entrega, setEntrega] = useState<Entrega>('RETIRO');
   const [direccion, setDireccion] = useState('');
@@ -62,11 +63,12 @@ export default function Carrito() {
     setEnviando(true);
     try {
       // Solo se mandan productos, cantidades y opciones: el precio lo calcula el servidor
-      const { pedido } = await api<{ pedido: Pedido }>('/api/pedidos', {
+      const { pedido, urlPago } = await api<{ pedido: Pedido; urlPago?: string }>('/api/pedidos', {
         method: 'POST',
         token,
         body: {
           tipoEntrega: entrega,
+          medioPago,
           direccion: entrega === 'ENVIO' ? direccion.trim() : undefined,
           entreCalles: entrega === 'ENVIO' ? entreCalles.trim() : undefined,
           piso: entrega === 'ENVIO' ? piso.trim() || undefined : undefined,
@@ -78,6 +80,16 @@ export default function Carrito() {
         },
       });
       vaciar();
+      if (urlPago) {
+        // A pagar en Mercado Pago. Al volver, el detalle del pedido confirma el pago con el servidor.
+        if (Platform.OS === 'web') {
+          window.location.assign(urlPago);
+          return;
+        }
+        router.replace({ pathname: '/cliente/pedido/[id]', params: { id: String(pedido.id) } });
+        Linking.openURL(urlPago);
+        return;
+      }
       router.replace({ pathname: '/cliente/pedido/[id]', params: { id: String(pedido.id), nuevo: '1' } });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No pudimos mandar el pedido. Probá de nuevo.');
@@ -194,11 +206,41 @@ export default function Carrito() {
 
             <View style={{ gap: espacio[3] }}>
               <Text style={[tipo.subtitulo, { color: color.crema }]}>Pago</Text>
-              <View style={estilos.pago}>
-                <Text style={[tipo.cuerpo, { fontFamily: fuente.textoBold, color: color.crema }]}>Efectivo</Text>
-                <Text style={[tipo.chico, { color: color.textoSuave }]}>{entrega === 'ENVIO' ? 'Pagás al recibirlo.' : 'Pagás al retirarlo.'}</Text>
+              <View style={estilos.segmentos} role="radiogroup" aria-label="Forma de pago">
+                {(
+                  [
+                    ['EFECTIVO', 'Efectivo', entrega === 'ENVIO' ? 'Al recibirlo' : 'Al retirarlo'],
+                    ['MERCADO_PAGO', 'Mercado Pago', mercadoPago ? 'Tarjeta o dinero en cuenta' : 'No disponible ahora'],
+                  ] as const
+                ).map(([valor, texto, detalle]) => {
+                  const activo = medioPago === valor;
+                  const deshabilitado = valor === 'MERCADO_PAGO' && !mercadoPago;
+                  return (
+                    <Pressable
+                      key={valor}
+                      role="radio"
+                      aria-checked={activo}
+                      aria-disabled={deshabilitado}
+                      disabled={deshabilitado}
+                      onPress={() => setMedioPago(valor)}
+                      style={({ focused }: { pressed: boolean; focused?: boolean }) => [
+                        estilos.segmento,
+                        activo && estilos.segmentoActivo,
+                        focused && estilos.foco,
+                        deshabilitado && { opacity: 0.5 },
+                      ]}
+                    >
+                      <Text style={[tipo.cuerpo, { fontFamily: fuente.textoBold, color: activo ? color.espresso : color.crema }]}>{texto}</Text>
+                      <Text style={[tipo.chico, { color: activo ? color.textoSuaveClaro : color.textoSuave }]}>{detalle}</Text>
+                    </Pressable>
+                  );
+                })}
               </View>
-              <Text style={[tipo.chico, { color: color.textoSuave }]}>Mercado Pago: próximamente.</Text>
+              {medioPago === 'MERCADO_PAGO' ? (
+                <Text style={[tipo.chico, { color: color.textoSuave }]}>
+                  Te llevamos a Mercado Pago para pagar. El local recibe tu pedido cuando se aprueba el pago.
+                </Text>
+              ) : null}
             </View>
 
             <View style={estilos.totales}>
@@ -208,7 +250,11 @@ export default function Carrito() {
             </View>
 
             {error ? <MensajeError>{error}</MensajeError> : null}
-            <Boton texto={`Confirmar pedido · ${formatoPrecio(total)}`} onPress={confirmar} cargando={enviando} />
+            <Boton
+              texto={medioPago === 'MERCADO_PAGO' ? `Pagar ${formatoPrecio(total)} con Mercado Pago` : `Confirmar pedido · ${formatoPrecio(total)}`}
+              onPress={confirmar}
+              cargando={enviando}
+            />
           </ScrollView>
         </KeyboardAvoidingView>
       )}
@@ -242,6 +288,5 @@ const estilos = StyleSheet.create({
   },
   segmentoActivo: { backgroundColor: color.crema, borderColor: color.crema },
   foco: { outlineWidth: 3, outlineStyle: 'solid', outlineColor: color.espuma, outlineOffset: 3 } as object,
-  pago: { padding: espacio[3], borderRadius: radio.md, backgroundColor: color.tostado, gap: espacio[1] },
   totales: { gap: espacio[2], paddingTop: espacio[3], borderTopWidth: 1, borderTopColor: color.tostado },
 });

@@ -4,6 +4,8 @@ import { api, type Categoria, type Producto } from './api';
 type Carta = {
   categorias: Categoria[] | null;
   costoEnvio: number | null;
+  // Si el servidor tiene Mercado Pago configurado
+  mercadoPago: boolean;
   // Ubicación del local y radio de envío, para el mapa del carrito
   local: { lat: number; lng: number } | null;
   radioEnvioKm: number | null;
@@ -12,7 +14,7 @@ type Carta = {
   buscarProducto: (id: number) => Producto | undefined;
 };
 
-type Negocio = { costoEnvio: number; local: { lat: number; lng: number }; radioEnvioKm: number };
+type Negocio = { costoEnvio: number; local: { lat: number; lng: number }; radioEnvioKm: number; mercadoPago: boolean };
 
 const CartaContexto = createContext<Carta | null>(null);
 
@@ -57,7 +59,7 @@ export function ProveedorCarta({ children }: { children: ReactNode }) {
   );
 
   return (
-    <CartaContexto.Provider value={{ categorias, costoEnvio, local: negocio?.local ?? null, radioEnvioKm: negocio?.radioEnvioKm ?? null, error, recargar, buscarProducto }}>
+    <CartaContexto.Provider value={{ categorias, costoEnvio, mercadoPago: negocio?.mercadoPago ?? false, local: negocio?.local ?? null, radioEnvioKm: negocio?.radioEnvioKm ?? null, error, recargar, buscarProducto }}>
       {children}
     </CartaContexto.Provider>
   );

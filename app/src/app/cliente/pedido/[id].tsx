@@ -1,7 +1,7 @@
 import { RUTA_CARTA } from '@/lib/rutas';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BarraViaje, textoLlegada } from '@/componentes/barra-viaje';
 import { MapaEnvio } from '@/componentes/mapa-envio';
 import { Acento, Boton, EstadoBadge, MensajeError, Pantalla, Titulo } from '@/componentes/ui';
@@ -43,6 +43,14 @@ export default function DetallePedido() {
   }, [id, token]);
 
   const esNuevo = nuevo === '1';
+  const esperandoPago = pedido?.estado === 'RECIBIDO' && pedido.estadoPago === 'PENDIENTE';
+  const pagoAprobado = pedido?.medioPago === 'MERCADO_PAGO' && pedido.estadoPago === 'APROBADO';
+
+  function irAPagar() {
+    if (!pedido?.urlPago) return;
+    if (Platform.OS === 'web') window.location.assign(pedido.urlPago);
+    else Linking.openURL(pedido.urlPago);
+  }
   const enCamino = pedido?.estado === 'EN_CAMINO';
   const viaje = useViaje(pedido?.seguimiento, enCamino);
   const mostrarMapa = pedido?.seguimiento && ['EN_CAMINO', 'ENTREGADO'].includes(pedido.estado);
@@ -61,6 +69,20 @@ export default function DetallePedido() {
 
       {pedido && (
         <ScrollView contentContainerStyle={{ gap: espacio[4], paddingBottom: espacio[6] }} showsVerticalScrollIndicator={false}>
+          {esperandoPago ? (
+            <View style={estilos.aviso} role="status">
+              <Text style={[tipo.cuerpoL, { color: color.crema }]}>Falta el pago</Text>
+              <Text style={[tipo.chico, { color: color.textoSuave }]}>
+                Cuando Mercado Pago lo apruebe, el local recibe tu pedido. Si ya pagaste, esperá unos segundos: se actualiza solo.
+              </Text>
+              {pedido.urlPago ? <Boton texto="Pagar con Mercado Pago" onPress={irAPagar} /> : null}
+            </View>
+          ) : null}
+          {pagoAprobado && pedido.estado === 'RECIBIDO' ? (
+            <Text role="status" style={[tipo.cuerpo, { color: color.exito }]}>
+              ¡Pago aprobado! Ya le llegó tu pedido al local.
+            </Text>
+          ) : null}
           {mostrarMapa && pedido.seguimiento ? (
             <View style={{ gap: espacio[2] }}>
               <MapaEnvio
@@ -90,10 +112,11 @@ export default function DetallePedido() {
           <View style={estilos.ticket}>
             <View style={estilos.ticketCabeza}>
               <Text style={[tipo.subtitulo, { color: color.espresso }]}>#{pedido.id}</Text>
-              <EstadoBadge estado={pedido.estado} tipoEntrega={pedido.tipoEntrega} />
+              <EstadoBadge estado={pedido.estado} tipoEntrega={pedido.tipoEntrega} estadoPago={pedido.estadoPago} />
             </View>
             <Text style={[tipo.chico, { color: color.textoSuaveClaro }]}>
-              {pedido.tipoEntrega === 'ENVIO' ? `Envío a ${pedido.direccion}` : 'Retiro en el local'} · Efectivo
+              {pedido.tipoEntrega === 'ENVIO' ? `Envío a ${pedido.direccion}` : 'Retiro en el local'} ·{' '}
+              {pedido.medioPago === 'MERCADO_PAGO' ? (pagoAprobado ? 'Pagado con Mercado Pago' : 'Mercado Pago') : 'Efectivo'}
             </Text>
 
             <View style={estilos.items}>
@@ -139,6 +162,7 @@ export default function DetallePedido() {
 
 const estilos = StyleSheet.create({
   encabezado: { paddingTop: espacio[4], paddingBottom: espacio[4] },
+  aviso: { backgroundColor: color.tostado, borderRadius: radio.md, padding: espacio[4], gap: espacio[2], borderLeftWidth: 4, borderLeftColor: color.aviso },
   // El "ticket" es una hoja crema, como el papel del pedido
   ticket: { backgroundColor: color.crema, borderRadius: radio.md, padding: espacio[4], gap: espacio[2] },
   ticketCabeza: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

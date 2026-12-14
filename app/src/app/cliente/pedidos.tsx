@@ -82,7 +82,7 @@ export default function MisPedidos() {
                   {formatoFecha(item.creadoEn)} · {item.tipoEntrega === 'ENVIO' ? 'Envío' : 'Retiro'}
                 </Text>
                 <View style={{ marginTop: espacio[1] }}>
-                  <EstadoBadge estado={item.estado} tipoEntrega={item.tipoEntrega} />
+                  <EstadoBadge estado={item.estado} tipoEntrega={item.tipoEntrega} estadoPago={item.estadoPago} />
                 </View>
               </View>
               <Text style={[tipo.cuerpoL, { color: color.crema, alignSelf: 'flex-start' }]}>{formatoPrecio(item.total)}</Text>
