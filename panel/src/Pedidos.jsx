@@ -78,7 +78,8 @@ export default function Pedidos({ onPorConfirmar, onError }) {
   }
 
   async function cambiarEstado(pedido, estado) {
-    if (estado === 'CANCELADO' && !window.confirm(`¿Cancelar el pedido #${pedido.id}? Esto no se puede deshacer.`)) return
+    const devolver = pedido.medioPago === 'MERCADO_PAGO' ? ' Ya está pagado con Mercado Pago: después devolvé la plata desde tu cuenta de Mercado Pago.' : ''
+    if (estado === 'CANCELADO' && !window.confirm(`¿Cancelar el pedido #${pedido.id}? Esto no se puede deshacer.${devolver}`)) return
     setOcupado(pedido.id)
     setNuevos((n) => { const c = new Set(n); c.delete(pedido.id); return c })
     try {
@@ -216,7 +217,7 @@ function TarjetaPedido({ pedido, nuevo, ahora, ocupado, repartidores, onEstado, 
       {pedido.notas && <p className="pedido__notas">“{pedido.notas}”</p>}
 
       <p className="pedido__total">
-        <span>Efectivo</span>
+        <span>{pedido.medioPago === 'MERCADO_PAGO' ? 'Pagado con Mercado Pago' : 'Efectivo'}</span>
         <strong>{formatoPrecio(pedido.total)}</strong>
       </p>
 
