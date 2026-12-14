@@ -1,38 +1,22 @@
 import { Image } from 'expo-image';
-import { useCallback, useEffect, useState } from 'react';
+import { router } from 'expo-router';
+import { useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { Acento, Boton, MensajeError, Pantalla, Titulo } from '@/componentes/ui';
-import { api, formatoPrecio, urlImagen, type Categoria, type Producto } from '@/lib/api';
+import { Acento, Boton, MensajeError, Pantalla, Precio, Titulo } from '@/componentes/ui';
+import { formatoPrecio, urlImagen, type Producto } from '@/lib/api';
+import { useCarrito } from '@/lib/carrito';
+import { useCarta } from '@/lib/carta';
 import { useSesion } from '@/lib/sesion';
-import { color, espacio, radio, tipo } from '@/tema';
+import { color, espacio, fuente, radio, tipo } from '@/tema';
 
-export default function Cliente() {
+export default function CartaCliente() {
   const { usuario, salir } = useSesion();
-  const [categorias, setCategorias] = useState<Categoria[] | null>(null);
-  const [activa, setActiva] = useState<number | null>(null);
-  const [error, setError] = useState('');
+  const { categorias, error, recargar } = useCarta();
+  const { cantidadTotal, subtotal } = useCarrito();
+  const [elegida, setElegida] = useState<number | null>(null);
   const [recargando, setRecargando] = useState(false);
 
-  const cargar = useCallback(async () => {
-    try {
-      const datos = await api<{ categorias: Categoria[] }>('/api/carta');
-      setError('');
-      setCategorias(datos.categorias);
-      setActiva((a) => a ?? datos.categorias[0]?.id ?? null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No pudimos cargar la carta.');
-    }
-  }, []);
-
-  useEffect(() => {
-    api<{ categorias: Categoria[] }>('/api/carta')
-      .then((datos) => {
-        setCategorias(datos.categorias);
-        setActiva(datos.categorias[0]?.id ?? null);
-      })
-      .catch((e) => setError(e instanceof Error ? e.message : 'No pudimos cargar la carta.'));
-  }, []);
-
+  const activa = elegida ?? categorias?.[0]?.id ?? null;
   const productos = categorias?.find((c) => c.id === activa)?.productos ?? [];
   const nombre = usuario?.nombre.split(' ')[0];
 
@@ -43,22 +27,25 @@ export default function Cliente() {
           <Titulo>La carta</Titulo>
           <Acento>Hola, {nombre}. ¿Qué te preparamos?</Acento>
         </View>
-        <Boton texto="Salir" variante="quieto" onPress={salir} />
+        <View style={{ alignItems: 'flex-end' }}>
+          <Boton texto="Mis pedidos" variante="quieto" onPress={() => router.push('/cliente/pedidos')} />
+          <Boton texto="Salir" variante="quieto" onPress={salir} />
+        </View>
       </View>
 
       {categorias && (
         <View style={estilos.chips} role="tablist">
           {categorias.map((c) => {
-            const elegida = c.id === activa;
+            const esActiva = c.id === activa;
             return (
               <Pressable
                 key={c.id}
                 role="tab"
-                aria-selected={elegida}
-                onPress={() => setActiva(c.id)}
-                style={({ focused }: { pressed: boolean; focused?: boolean }) => [estilos.chip, elegida && estilos.chipActiva, focused && estilos.foco]}
+                aria-selected={esActiva}
+                onPress={() => setElegida(c.id)}
+                style={({ focused }: { pressed: boolean; focused?: boolean }) => [estilos.chip, esActiva && estilos.chipActiva, focused && estilos.foco]}
               >
-                <Text style={[tipo.chico, { fontFamily: 'DMSans_700Bold', color: elegida ? color.espresso : color.crema }]}>{c.nombre}</Text>
+                <Text style={[tipo.chico, { fontFamily: fuente.textoBold, color: esActiva ? color.espresso : color.crema }]}>{c.nombre}</Text>
               </Pressable>
             );
           })}
@@ -68,7 +55,7 @@ export default function Cliente() {
       {error ? (
         <View style={{ gap: espacio[3] }}>
           <MensajeError>{error}</MensajeError>
-          <Boton texto="Reintentar" variante="secundario" onPress={cargar} />
+          <Boton texto="Reintentar" variante="secundario" onPress={recargar} />
         </View>
       ) : null}
       {!categorias && !error ? <Text style={[tipo.chico, { color: color.textoSuave }]}>Cargando la carta…</Text> : null}
@@ -79,29 +66,57 @@ export default function Cliente() {
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) => <FilaProducto producto={item} />}
         ItemSeparatorComponent={() => <View style={estilos.separador} />}
-        contentContainerStyle={{ paddingBottom: espacio[6] }}
+        contentContainerStyle={{ paddingBottom: cantidadTotal > 0 ? 112 : espacio[6] }}
         refreshControl={
           <RefreshControl
             refreshing={recargando}
             tintColor={color.caramelo}
             onRefresh={async () => {
               setRecargando(true);
-              await cargar();
+              await recargar();
               setRecargando(false);
             }}
           />
         }
-        ListFooterComponent={
-          categorias ? <Text style={[tipo.chico, estilos.nota]}>Precios provisorios (PLACEHOLDER). El carrito llega en la próxima etapa.</Text> : undefined
-        }
+        ListFooterComponent={categorias ? <Text style={[tipo.chico, estilos.nota]}>Precios provisorios (PLACEHOLDER).</Text> : undefined}
       />
+
+      {cantidadTotal > 0 && (
+        <View style={estilos.barraCarrito}>
+          <Pressable
+            role="button"
+            aria-label={`Ver carrito: ${cantidadTotal} productos, ${formatoPrecio(subtotal)}`}
+            onPress={() => router.push('/cliente/carrito')}
+            style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => [
+              estilos.botonCarrito,
+              pressed && { transform: [{ scale: 0.98 }] },
+              focused && estilos.foco,
+            ]}
+          >
+            <View style={estilos.contadorCarrito}>
+              <Text style={[tipo.chico, { fontFamily: fuente.textoBold, color: color.crema }]}>{cantidadTotal}</Text>
+            </View>
+            <Text style={[tipo.cuerpo, { flex: 1, fontFamily: fuente.textoBold, color: color.espresso }]}>Ver carrito</Text>
+            <Text style={[tipo.cuerpo, { fontFamily: fuente.textoBold, color: color.espresso }]}>{formatoPrecio(subtotal)}</Text>
+          </Pressable>
+        </View>
+      )}
     </Pantalla>
   );
 }
 
 function FilaProducto({ producto }: { producto: Producto }) {
   return (
-    <View style={estilos.fila}>
+    <Pressable
+      role="button"
+      aria-label={`${producto.nombre}, ${formatoPrecio(producto.precio)}. Ver opciones`}
+      onPress={() => router.push({ pathname: '/cliente/producto/[id]', params: { id: String(producto.id) } })}
+      style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => [
+        estilos.fila,
+        pressed && { opacity: 0.8 },
+        focused && estilos.foco,
+      ]}
+    >
       {producto.imagen ? (
         <Image source={urlImagen(producto.imagen)} style={estilos.foto} contentFit="contain" accessibilityLabel={`Foto de ${producto.nombre}`} />
       ) : (
@@ -112,16 +127,19 @@ function FilaProducto({ producto }: { producto: Producto }) {
       <View style={{ flex: 1, gap: espacio[1] }}>
         <Text style={[tipo.subtitulo, { color: color.crema }]}>{producto.nombre}</Text>
         <Text style={[tipo.chico, { color: color.textoSuave }]}>{producto.descripcion}</Text>
-        <View style={estilos.precio}>
-          <Text style={[tipo.chico, { fontFamily: 'DMSans_700Bold', color: color.crema }]}>{formatoPrecio(producto.precio)}</Text>
+        <View style={{ marginTop: espacio[1] }}>
+          <Precio valor={formatoPrecio(producto.precio)} />
         </View>
       </View>
-    </View>
+      <View style={estilos.mas} aria-hidden>
+        <Text style={[tipo.cuerpoL, { color: color.espresso, lineHeight: 22 }]}>+</Text>
+      </View>
+    </Pressable>
   );
 }
 
 const estilos = StyleSheet.create({
-  encabezado: { flexDirection: 'row', alignItems: 'flex-start', gap: espacio[3], paddingTop: espacio[4], paddingBottom: espacio[4] },
+  encabezado: { flexDirection: 'row', alignItems: 'flex-start', gap: espacio[3], paddingTop: espacio[4], paddingBottom: espacio[3] },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio[2], marginBottom: espacio[3] },
   chip: {
     minHeight: 44,
@@ -133,24 +151,29 @@ const estilos = StyleSheet.create({
   },
   chipActiva: { backgroundColor: color.crema, borderColor: color.crema },
   foco: { outlineWidth: 3, outlineStyle: 'solid', outlineColor: color.espuma, outlineOffset: 3 } as object,
-  fila: { flexDirection: 'row', alignItems: 'center', gap: espacio[3], paddingVertical: espacio[3] },
+  fila: { flexDirection: 'row', alignItems: 'center', gap: espacio[3], paddingVertical: espacio[3], borderRadius: radio.sm },
   foto: { width: 88, height: 88 },
-  inicial: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: color.tostado,
+  inicial: { width: 88, height: 88, borderRadius: 44, backgroundColor: color.tostado, alignItems: 'center', justifyContent: 'center' },
+  mas: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.caramelo, alignItems: 'center', justifyContent: 'center' },
+  separador: { height: 1, backgroundColor: color.tostado },
+  nota: { color: color.textoSuave, paddingTop: espacio[4] },
+  barraCarrito: { position: 'absolute', left: 20, right: 20, bottom: espacio[4] },
+  botonCarrito: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacio[3],
+    minHeight: 60,
+    paddingHorizontal: espacio[4],
+    borderRadius: radio.pill,
+    backgroundColor: color.caramelo,
+  },
+  contadorCarrito: {
+    minWidth: 28,
+    height: 28,
+    paddingHorizontal: espacio[2],
+    borderRadius: 14,
+    backgroundColor: color.cereza,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  precio: {
-    alignSelf: 'flex-start',
-    marginTop: espacio[1],
-    paddingHorizontal: espacio[2],
-    paddingVertical: espacio[1],
-    borderRadius: radio.sm,
-    backgroundColor: color.cereza,
-  },
-  separador: { height: 1, backgroundColor: color.tostado },
-  nota: { color: color.textoSuave, paddingTop: espacio[4] },
 });

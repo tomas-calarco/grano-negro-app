@@ -1,0 +1,96 @@
+import { RUTA_CARTA } from '@/lib/rutas';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Acento, Boton, EstadoBadge, MensajeError, Pantalla, Titulo } from '@/componentes/ui';
+import { api, formatoFecha, formatoPrecio, type Pedido } from '@/lib/api';
+import { useSesion } from '@/lib/sesion';
+import { color, espacio, radio, tipo } from '@/tema';
+
+// Detalle de un pedido. Si viene de confirmarlo (nuevo=1), muestra el "¡Listo!"
+export default function DetallePedido() {
+  const { id, nuevo } = useLocalSearchParams<{ id: string; nuevo?: string }>();
+  const { token } = useSesion();
+  const [pedido, setPedido] = useState<Pedido | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api<{ pedido: Pedido }>(`/api/pedidos/${encodeURIComponent(id)}`, { token })
+      .then((d) => setPedido(d.pedido))
+      .catch((e) => setError(e instanceof Error ? e.message : 'No pudimos cargar el pedido.'));
+  }, [id, token]);
+
+  const esNuevo = nuevo === '1';
+
+  return (
+    <Pantalla>
+      <View style={estilos.encabezado}>
+        <View style={{ flex: 1 }}>
+          <Titulo>{esNuevo ? '¡Pedido enviado!' : `Pedido #${id}`}</Titulo>
+          <Acento>{esNuevo ? 'Ya lo estamos mirando en la barra.' : pedido ? formatoFecha(pedido.creadoEn) : ' '}</Acento>
+        </View>
+      </View>
+
+      {error ? <MensajeError>{error}</MensajeError> : null}
+      {!pedido && !error ? <Text style={[tipo.chico, { color: color.textoSuave }]}>Cargando…</Text> : null}
+
+      {pedido && (
+        <ScrollView contentContainerStyle={{ gap: espacio[4], paddingBottom: espacio[6] }} showsVerticalScrollIndicator={false}>
+          <View style={estilos.ticket}>
+            <View style={estilos.ticketCabeza}>
+              <Text style={[tipo.subtitulo, { color: color.espresso }]}>#{pedido.id}</Text>
+              <EstadoBadge estado={pedido.estado} tipoEntrega={pedido.tipoEntrega} />
+            </View>
+            <Text style={[tipo.chico, { color: color.textoSuaveClaro }]}>
+              {pedido.tipoEntrega === 'ENVIO' ? `Envío a ${pedido.direccion}` : 'Retiro en el local'} · Efectivo
+            </Text>
+
+            <View style={estilos.items}>
+              {pedido.items.map((it) => (
+                <View key={it.id} style={estilos.item}>
+                  <Text style={[tipo.cuerpo, { color: color.espresso, width: 32 }]}>{it.cantidad}×</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[tipo.cuerpo, { color: color.espresso }]}>{it.producto.nombre}</Text>
+                    {it.opciones.length > 0 && (
+                      <Text style={[tipo.chico, { color: color.textoSuaveClaro }]}>{it.opciones.join(' · ')}</Text>
+                    )}
+                  </View>
+                  <Text style={[tipo.cuerpo, { color: color.espresso }]}>{formatoPrecio(it.precioUnitario * it.cantidad)}</Text>
+                </View>
+              ))}
+            </View>
+
+            {pedido.costoEnvio > 0 && (
+              <View style={estilos.linea}>
+                <Text style={[tipo.cuerpo, { color: color.textoSuaveClaro }]}>Envío</Text>
+                <Text style={[tipo.cuerpo, { color: color.espresso }]}>{formatoPrecio(pedido.costoEnvio)}</Text>
+              </View>
+            )}
+            <View style={[estilos.linea, estilos.total]}>
+              <Text style={[tipo.cuerpoL, { color: color.espresso }]}>Total</Text>
+              <Text style={[tipo.cuerpoL, { color: color.espresso }]}>{formatoPrecio(pedido.total)}</Text>
+            </View>
+            {pedido.notas ? <Text style={[tipo.chico, { color: color.textoSuaveClaro }]}>Notas: {pedido.notas}</Text> : null}
+          </View>
+
+          <Text style={[tipo.chico, { color: color.textoSuave }]}>
+            El seguimiento en vivo (y el mapa del repartidor) llega en las próximas etapas.
+          </Text>
+          <Boton texto="Volver a la carta" onPress={() => router.dismissTo(RUTA_CARTA)} />
+          <Boton texto="Ver mis pedidos" variante="secundario" onPress={() => router.replace('/cliente/pedidos')} />
+        </ScrollView>
+      )}
+    </Pantalla>
+  );
+}
+
+const estilos = StyleSheet.create({
+  encabezado: { paddingTop: espacio[4], paddingBottom: espacio[4] },
+  // El "ticket" es una hoja crema, como el papel del pedido
+  ticket: { backgroundColor: color.crema, borderRadius: radio.md, padding: espacio[4], gap: espacio[2] },
+  ticketCabeza: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  items: { marginTop: espacio[2], paddingTop: espacio[2], borderTopWidth: 1, borderTopColor: 'rgba(74,44,29,0.2)', gap: espacio[2] },
+  item: { flexDirection: 'row', alignItems: 'flex-start', gap: espacio[2] },
+  linea: { flexDirection: 'row', justifyContent: 'space-between' },
+  total: { paddingTop: espacio[2], borderTopWidth: 1, borderTopColor: 'rgba(74,44,29,0.2)' },
+});

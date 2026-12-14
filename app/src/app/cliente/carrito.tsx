@@ -1,0 +1,191 @@
+import { RUTA_CARTA } from '@/lib/rutas';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Acento, Boton, Campo, Contador, MensajeError, Pantalla, Titulo, Vacio } from '@/componentes/ui';
+import { api, formatoPrecio, type Pedido } from '@/lib/api';
+import { useCarrito } from '@/lib/carrito';
+import { useCarta } from '@/lib/carta';
+import { useSesion } from '@/lib/sesion';
+import { color, espacio, fuente, radio, tipo } from '@/tema';
+
+type Entrega = 'RETIRO' | 'ENVIO';
+
+export default function Carrito() {
+  const { token } = useSesion();
+  const { costoEnvio } = useCarta();
+  const { items, subtotal, cambiarCantidad, vaciar } = useCarrito();
+  const [entrega, setEntrega] = useState<Entrega>('RETIRO');
+  const [direccion, setDireccion] = useState('');
+  const [notas, setNotas] = useState('');
+  const [error, setError] = useState('');
+  const [errorDireccion, setErrorDireccion] = useState('');
+  const [enviando, setEnviando] = useState(false);
+
+  const envio = entrega === 'ENVIO' ? (costoEnvio ?? 0) : 0;
+  const total = subtotal + envio;
+
+  function volver() {
+    if (router.canGoBack()) router.back();
+    else router.replace(RUTA_CARTA);
+  }
+
+  async function confirmar() {
+    setError('');
+    setErrorDireccion('');
+    if (entrega === 'ENVIO' && direccion.trim().length < 5) {
+      setErrorDireccion('Escribí la dirección de entrega.');
+      return;
+    }
+    setEnviando(true);
+    try {
+      // Solo se mandan productos, cantidades y opciones: el precio lo calcula el servidor
+      const { pedido } = await api<{ pedido: Pedido }>('/api/pedidos', {
+        method: 'POST',
+        token,
+        body: {
+          tipoEntrega: entrega,
+          direccion: entrega === 'ENVIO' ? direccion.trim() : undefined,
+          notas: notas.trim() || undefined,
+          items: items.map((i) => ({ productoId: i.producto.id, cantidad: i.cantidad, opciones: i.opciones.map((o) => o.id) })),
+        },
+      });
+      vaciar();
+      router.replace({ pathname: '/cliente/pedido/[id]', params: { id: String(pedido.id), nuevo: '1' } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No pudimos mandar el pedido. Probá de nuevo.');
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Pantalla>
+      <View style={estilos.encabezado}>
+        <View style={{ flex: 1 }}>
+          <Titulo>Tu pedido</Titulo>
+          <Acento>Revisalo antes de confirmar.</Acento>
+        </View>
+        <Boton texto="Volver" variante="quieto" onPress={volver} />
+      </View>
+
+      {items.length === 0 ? (
+        <Vacio
+          titulo="El carrito está vacío"
+          frase="Elegí algo de la carta y aparece acá."
+          accion={<Boton texto="Ver la carta" onPress={volver} />}
+        />
+      ) : (
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView contentContainerStyle={{ paddingBottom: espacio[6], gap: espacio[5] }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <View>
+              {items.map((item, i) => (
+                <View key={item.clave} style={[estilos.item, i > 0 && estilos.itemBorde]}>
+                  <View style={{ flex: 1, gap: espacio[1] }}>
+                    <Text style={[tipo.cuerpoL, { color: color.crema }]}>{item.producto.nombre}</Text>
+                    {item.opciones.length > 0 && (
+                      <Text style={[tipo.chico, { color: color.textoSuave }]}>{item.opciones.map((o) => o.nombre).join(' · ')}</Text>
+                    )}
+                    <Text style={[tipo.chico, { color: color.crema }]}>{formatoPrecio(item.precioUnitario * item.cantidad)}</Text>
+                  </View>
+                  <Contador valor={item.cantidad} min={0} onCambiar={(n) => cambiarCantidad(item.clave, n)} nombre={item.producto.nombre} />
+                </View>
+              ))}
+            </View>
+
+            <View style={{ gap: espacio[3] }}>
+              <Text style={[tipo.subtitulo, { color: color.crema }]}>¿Cómo lo querés?</Text>
+              <View style={estilos.segmentos} role="radiogroup" aria-label="Forma de entrega">
+                {(
+                  [
+                    ['RETIRO', 'Lo retiro', 'Sin cargo'],
+                    ['ENVIO', 'Envío', costoEnvio != null ? `+ ${formatoPrecio(costoEnvio)}` : ''],
+                  ] as const
+                ).map(([valor, texto, detalle]) => {
+                  const activo = entrega === valor;
+                  return (
+                    <Pressable
+                      key={valor}
+                      role="radio"
+                      aria-checked={activo}
+                      onPress={() => setEntrega(valor)}
+                      style={({ focused }: { pressed: boolean; focused?: boolean }) => [estilos.segmento, activo && estilos.segmentoActivo, focused && estilos.foco]}
+                    >
+                      <Text style={[tipo.cuerpo, { fontFamily: fuente.textoBold, color: activo ? color.espresso : color.crema }]}>{texto}</Text>
+                      <Text style={[tipo.chico, { color: activo ? color.textoSuaveClaro : color.textoSuave }]}>{detalle}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {entrega === 'ENVIO' ? (
+                <View style={{ gap: espacio[2] }}>
+                  <Campo
+                    etiqueta="Dirección de entrega"
+                    value={direccion}
+                    onChangeText={setDireccion}
+                    autoComplete="street-address"
+                    textContentType="fullStreetAddress"
+                    maxLength={200}
+                    error={errorDireccion || undefined}
+                  />
+                  {errorDireccion ? <MensajeError>{errorDireccion}</MensajeError> : null}
+                </View>
+              ) : (
+                <Text style={[tipo.chico, { color: color.textoSuave }]}>Lo retirás por Calle PLACEHOLDER 1234. Te avisamos cuando esté listo.</Text>
+              )}
+              <Campo etiqueta="Notas (opcional)" value={notas} onChangeText={setNotas} maxLength={300} placeholder="Ej.: sin azúcar, timbre 2B" />
+            </View>
+
+            <View style={{ gap: espacio[3] }}>
+              <Text style={[tipo.subtitulo, { color: color.crema }]}>Pago</Text>
+              <View style={estilos.pago}>
+                <Text style={[tipo.cuerpo, { fontFamily: fuente.textoBold, color: color.crema }]}>Efectivo</Text>
+                <Text style={[tipo.chico, { color: color.textoSuave }]}>{entrega === 'ENVIO' ? 'Pagás al recibirlo.' : 'Pagás al retirarlo.'}</Text>
+              </View>
+              <Text style={[tipo.chico, { color: color.textoSuave }]}>Mercado Pago: próximamente.</Text>
+            </View>
+
+            <View style={estilos.totales}>
+              <Linea texto="Subtotal" valor={formatoPrecio(subtotal)} />
+              {entrega === 'ENVIO' ? <Linea texto="Envío" valor={formatoPrecio(envio)} /> : null}
+              <Linea texto="Total" valor={formatoPrecio(total)} fuerte />
+            </View>
+
+            {error ? <MensajeError>{error}</MensajeError> : null}
+            <Boton texto={`Confirmar pedido · ${formatoPrecio(total)}`} onPress={confirmar} cargando={enviando} />
+          </ScrollView>
+        </KeyboardAvoidingView>
+      )}
+    </Pantalla>
+  );
+}
+
+function Linea({ texto, valor, fuerte }: { texto: string; valor: string; fuerte?: boolean }) {
+  const estilo = fuerte ? tipo.cuerpoL : tipo.cuerpo;
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+      <Text style={[estilo, { color: fuerte ? color.crema : color.textoSuave }]}>{texto}</Text>
+      <Text style={[estilo, { color: color.crema }]}>{valor}</Text>
+    </View>
+  );
+}
+
+const estilos = StyleSheet.create({
+  encabezado: { flexDirection: 'row', alignItems: 'flex-start', gap: espacio[3], paddingTop: espacio[4], paddingBottom: espacio[3] },
+  item: { flexDirection: 'row', alignItems: 'center', gap: espacio[3], paddingVertical: espacio[3] },
+  itemBorde: { borderTopWidth: 1, borderTopColor: color.tostado },
+  segmentos: { flexDirection: 'row', gap: espacio[2] },
+  segmento: {
+    flex: 1,
+    minHeight: 64,
+    paddingHorizontal: espacio[3],
+    justifyContent: 'center',
+    borderRadius: radio.md,
+    borderWidth: 1,
+    borderColor: color.tostado,
+  },
+  segmentoActivo: { backgroundColor: color.crema, borderColor: color.crema },
+  foco: { outlineWidth: 3, outlineStyle: 'solid', outlineColor: color.espuma, outlineOffset: 3 } as object,
+  pago: { padding: espacio[3], borderRadius: radio.md, backgroundColor: color.tostado, gap: espacio[1] },
+  totales: { gap: espacio[2], paddingTop: espacio[3], borderTopWidth: 1, borderTopColor: color.tostado },
+});

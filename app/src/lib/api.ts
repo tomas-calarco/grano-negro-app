@@ -43,3 +43,27 @@ export async function api<T>(ruta: string, opciones: { method?: string; body?: u
 
 export const urlImagen = (ruta: string) => `${API_URL}${ruta}`;
 export const formatoPrecio = (n: number) => `$ ${n.toLocaleString('es-AR')}`;
+
+export type EstadoPedido = 'RECIBIDO' | 'EN_PREPARACION' | 'LISTO' | 'EN_CAMINO' | 'ENTREGADO' | 'CANCELADO';
+export type ItemPedido = {
+  id: number;
+  cantidad: number;
+  precioUnitario: number;
+  opciones: string[];
+  producto: { nombre: string; imagen: string | null };
+};
+export type Pedido = {
+  id: number;
+  estado: EstadoPedido;
+  tipoEntrega: 'RETIRO' | 'ENVIO';
+  medioPago: 'EFECTIVO' | 'MERCADO_PAGO';
+  direccion: string | null;
+  notas: string | null;
+  costoEnvio: number;
+  total: number;
+  creadoEn: string;
+  items: ItemPedido[];
+};
+
+export const formatoFecha = (iso: string) =>
+  new Date(iso).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

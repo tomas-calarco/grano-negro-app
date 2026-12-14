@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { RUTA_CARTA, RUTA_REPARTIDOR } from '@/lib/rutas';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Acento, Boton, Campo, MensajeError, Pantalla, Titulo } from '@/componentes/ui';
@@ -28,7 +29,7 @@ export default function Login() {
     setEnviando(true);
     try {
       const usuario = await entrar(e, p);
-      router.replace(usuario.rol === 'REPARTIDOR' ? '/repartidor' : '/cliente');
+      router.replace(usuario.rol === 'REPARTIDOR' ? RUTA_REPARTIDOR : RUTA_CARTA);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Algo salió mal. Probá de nuevo.');
     } finally {
