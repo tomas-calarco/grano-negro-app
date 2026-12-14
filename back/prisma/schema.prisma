@@ -100,7 +100,8 @@ model Pedido {
   direccion     String?
   lat           Float?
   lng           Float?
-  // Total calculado en el servidor, nunca el que manda el navegador
+  // Costo de envío y total calculados en el servidor, nunca los que manda el navegador
+  costoEnvio    Int          @default(0)
   total         Int
   notas         String?
   creadoEn      DateTime     @default(now())

@@ -4,6 +4,8 @@ import cors from 'cors'
 import { authRouter } from './routes/auth.js'
 import { cartaRouter } from './routes/carta.js'
 import { repartidorRouter } from './routes/repartidor.js'
+import { pedidosRouter } from './routes/pedidos.js'
+import { NEGOCIO } from './config.js'
 
 export const app = express()
 
@@ -19,6 +21,10 @@ app.get('/api/salud', (req, res) => res.json({ ok: true }))
 app.use('/api/auth', authRouter)
 app.use('/api/carta', cartaRouter)
 app.use('/api/repartidor', repartidorRouter)
+app.use('/api/pedidos', pedidosRouter)
+
+// Reglas públicas que la app muestra (el servidor igual las vuelve a aplicar)
+app.get('/api/negocio', (req, res) => res.json({ costoEnvio: NEGOCIO.costoEnvio }))
 
 app.use((req, res) => res.status(404).json({ error: 'No encontrado.' }))
 
