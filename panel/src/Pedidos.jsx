@@ -97,6 +97,11 @@ export default function Pedidos({ onPorConfirmar, onError }) {
   async function asignar(pedido, repartidorId) {
     setOcupado(pedido.id)
     try {
+      // Si queda lejos de los otros pedidos del repartidor, se avisa antes (se puede asignar igual)
+      if (repartidorId) {
+        const { aviso } = await api(`/api/local/pedidos/${pedido.id}/aviso-asignacion?repartidorId=${encodeURIComponent(repartidorId)}`)
+        if (aviso && !window.confirm(`${aviso}\n\n¿Lo asignás igual?`)) return
+      }
       const d = await api(`/api/local/pedidos/${pedido.id}/repartidor`, {
         method: 'PATCH',
         body: { repartidorId: repartidorId ? Number(repartidorId) : null },
@@ -215,6 +220,23 @@ function TarjetaPedido({ pedido, nuevo, ahora, ocupado, repartidores, onEstado, 
         <strong>{formatoPrecio(pedido.total)}</strong>
       </p>
 
+      {puedeAsignar && !pedido.repartidor && pedido.sugerencia && (
+        <div className="sugerencia" role="group" aria-label="Repartidor sugerido">
+          {pedido.sugerencia.repartidorId ? (
+            <>
+              <p>
+                Sugerido: <strong>{pedido.sugerencia.nombre}</strong>
+                <span className="suave"> · {pedido.sugerencia.motivo}</span>
+              </p>
+              <button className="boton boton--chico boton--secundario" disabled={ocupado} onClick={() => onAsignar(pedido.sugerencia.repartidorId)}>
+                Asignar a {pedido.sugerencia.nombre.split(' ')[0]}
+              </button>
+            </>
+          ) : (
+            <p className="suave">Sin sugerencia: {pedido.sugerencia.motivo}.</p>
+          )}
+        </div>
+      )}
       {puedeAsignar && (
         <label className="campo campo--chico">
           <span className="campo__etiqueta">Repartidor</span>
@@ -225,7 +247,7 @@ function TarjetaPedido({ pedido, nuevo, ahora, ocupado, repartidores, onEstado, 
         </label>
       )}
       {pedido.estado === 'EN_CAMINO' && pedido.repartidor && (
-        <p className="suave">Lo lleva {pedido.repartidor.nombre}.</p>
+        <p className="suave">Lo lleva {pedido.repartidor.nombre}{pedido.parada ? ` · parada ${pedido.parada}` : ''}.</p>
       )}
       {esEnvio && pedido.estado === 'LISTO' && (
         <p className="suave">Esperando que {pedido.repartidor?.nombre ?? 'el repartidor'} lo retire.</p>

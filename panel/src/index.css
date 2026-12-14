@@ -248,6 +248,9 @@ h1, h2, p { margin: 0; }
 .pedido__acciones { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-top: var(--s-1); }
 .pedido__acciones .boton { flex: 1; }
 .pedido__ayuda { font-size: 13px; }
+/* Repartidor sugerido por el servidor: se acepta con un clic o se cambia a mano */
+.sugerencia { display: grid; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); background: var(--espresso); font-size: 14px; line-height: 20px; }
+.sugerencia p { margin: 0; }
 
 .terminados { margin-top: var(--s-5); }
 .terminados summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
