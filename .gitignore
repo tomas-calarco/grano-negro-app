@@ -2,3 +2,6 @@ node_modules
 .env
 .DS_Store
 .playwright-mcp
+
+# Copia generada en cada npm install
+app/public/maplibre/

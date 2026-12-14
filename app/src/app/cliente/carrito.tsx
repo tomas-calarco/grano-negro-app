@@ -2,6 +2,7 @@ import { RUTA_CARTA } from '@/lib/rutas';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BuscadorDireccion } from '@/componentes/buscador-direccion';
 import { Acento, Boton, Campo, Contador, MensajeError, Pantalla, Titulo, Vacio } from '@/componentes/ui';
 import { api, formatoPrecio, type Pedido } from '@/lib/api';
 import { useCarrito } from '@/lib/carrito';
@@ -13,10 +14,18 @@ type Entrega = 'RETIRO' | 'ENVIO';
 
 export default function Carrito() {
   const { token } = useSesion();
-  const { costoEnvio } = useCarta();
+  const { costoEnvio, local, radioEnvioKm } = useCarta();
   const { items, subtotal, cambiarCantidad, vaciar } = useCarrito();
   const [entrega, setEntrega] = useState<Entrega>('RETIRO');
   const [direccion, setDireccion] = useState('');
+  // Si la dirección escrita coincide con el pin (salió de una sugerencia o del mapa)
+  const [coincide, setCoincide] = useState(false);
+  // Pin del mapa: dónde está la casa del cliente [lng, lat]
+  const [pin, setPin] = useState<[number, number] | null>(null);
+  const [entreCalles, setEntreCalles] = useState('');
+  const [piso, setPiso] = useState('');
+  const [depto, setDepto] = useState('');
+  const [errorEntre, setErrorEntre] = useState('');
   const [notas, setNotas] = useState('');
   const [error, setError] = useState('');
   const [errorDireccion, setErrorDireccion] = useState('');
@@ -33,8 +42,21 @@ export default function Carrito() {
   async function confirmar() {
     setError('');
     setErrorDireccion('');
+    setErrorEntre('');
     if (entrega === 'ENVIO' && direccion.trim().length < 5) {
       setErrorDireccion('Escribí la dirección de entrega.');
+      return;
+    }
+    if (entrega === 'ENVIO' && !pin) {
+      setErrorDireccion('Elegí una dirección sugerida o tocá el mapa para marcar dónde te lo llevamos.');
+      return;
+    }
+    if (entrega === 'ENVIO' && !coincide) {
+      setErrorDireccion('La dirección no coincide con el pin: elegí una de las sugeridas o mové el pin hasta tu casa.');
+      return;
+    }
+    if (entrega === 'ENVIO' && entreCalles.trim().length < 5) {
+      setErrorEntre('Contanos entre qué calles está.');
       return;
     }
     setEnviando(true);
@@ -46,6 +68,11 @@ export default function Carrito() {
         body: {
           tipoEntrega: entrega,
           direccion: entrega === 'ENVIO' ? direccion.trim() : undefined,
+          entreCalles: entrega === 'ENVIO' ? entreCalles.trim() : undefined,
+          piso: entrega === 'ENVIO' ? piso.trim() || undefined : undefined,
+          depto: entrega === 'ENVIO' ? depto.trim() || undefined : undefined,
+          lat: entrega === 'ENVIO' ? pin?.[1] : undefined,
+          lng: entrega === 'ENVIO' ? pin?.[0] : undefined,
           notas: notas.trim() || undefined,
           items: items.map((i) => ({ productoId: i.producto.id, cantidad: i.cantidad, opciones: i.opciones.map((o) => o.id) })),
         },
@@ -119,21 +146,50 @@ export default function Carrito() {
               </View>
               {entrega === 'ENVIO' ? (
                 <View style={{ gap: espacio[2] }}>
+                  {local ? (
+                    <BuscadorDireccion
+                      token={token}
+                      local={local}
+                      radioEnvioKm={radioEnvioKm}
+                      direccion={direccion}
+                      pin={pin}
+                      error={errorDireccion}
+                      onDireccion={(texto, deMapa) => {
+                        setDireccion(texto);
+                        setCoincide(deMapa);
+                        setErrorDireccion('');
+                      }}
+                      onPin={(p) => {
+                        setPin(p);
+                        setErrorDireccion('');
+                      }}
+                    />
+                  ) : null}
                   <Campo
-                    etiqueta="Dirección de entrega"
-                    value={direccion}
-                    onChangeText={setDireccion}
-                    autoComplete="street-address"
-                    textContentType="fullStreetAddress"
-                    maxLength={200}
-                    error={errorDireccion || undefined}
+                    etiqueta="Entre calles"
+                    value={entreCalles}
+                    onChangeText={(t) => {
+                      setEntreCalles(t);
+                      setErrorEntre('');
+                    }}
+                    maxLength={80}
+                    placeholder="Ej.: Gurruchaga y Armenia"
+                    error={errorEntre || undefined}
                   />
-                  {errorDireccion ? <MensajeError>{errorDireccion}</MensajeError> : null}
+                  {errorEntre ? <MensajeError>{errorEntre}</MensajeError> : null}
+                  <View style={{ flexDirection: 'row', gap: espacio[3] }}>
+                    <View style={{ flex: 1 }}>
+                      <Campo etiqueta="Piso (opcional)" value={piso} onChangeText={setPiso} maxLength={10} placeholder="Ej.: 3" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Campo etiqueta="Depto (opcional)" value={depto} onChangeText={setDepto} maxLength={10} placeholder="Ej.: B" />
+                    </View>
+                  </View>
                 </View>
               ) : (
                 <Text style={[tipo.chico, { color: color.textoSuave }]}>Lo retirás por Calle PLACEHOLDER 1234. Te avisamos cuando esté listo.</Text>
               )}
-              <Campo etiqueta="Notas (opcional)" value={notas} onChangeText={setNotas} maxLength={300} placeholder="Ej.: sin azúcar, timbre 2B" />
+              <Campo etiqueta="Notas (opcional)" value={notas} onChangeText={setNotas} maxLength={300} placeholder="Ej.: sin azúcar" />
             </View>
 
             <View style={{ gap: espacio[3] }}>

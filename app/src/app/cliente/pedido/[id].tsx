@@ -2,9 +2,12 @@ import { RUTA_CARTA } from '@/lib/rutas';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BarraViaje, textoLlegada } from '@/componentes/barra-viaje';
+import { MapaEnvio } from '@/componentes/mapa-envio';
 import { Acento, Boton, EstadoBadge, MensajeError, Pantalla, Titulo } from '@/componentes/ui';
 import { api, formatoFecha, formatoPrecio, type Pedido } from '@/lib/api';
 import { useSesion } from '@/lib/sesion';
+import { useViaje } from '@/lib/use-viaje';
 import { color, espacio, radio, tipo } from '@/tema';
 
 // Detalle de un pedido. Si viene de confirmarlo (nuevo=1), muestra el "¡Listo!"
@@ -40,6 +43,9 @@ export default function DetallePedido() {
   }, [id, token]);
 
   const esNuevo = nuevo === '1';
+  const enCamino = pedido?.estado === 'EN_CAMINO';
+  const viaje = useViaje(pedido?.seguimiento, enCamino);
+  const mostrarMapa = pedido?.seguimiento && ['EN_CAMINO', 'ENTREGADO'].includes(pedido.estado);
 
   return (
     <Pantalla>
@@ -55,6 +61,32 @@ export default function DetallePedido() {
 
       {pedido && (
         <ScrollView contentContainerStyle={{ gap: espacio[4], paddingBottom: espacio[6] }} showsVerticalScrollIndicator={false}>
+          {mostrarMapa && pedido.seguimiento ? (
+            <View style={{ gap: espacio[2] }}>
+              <MapaEnvio
+                recorrido={{ ...pedido.seguimiento, ruta: viaje.esProxima ? pedido.seguimiento.ruta : null }}
+                destino={pedido.seguimiento.destino}
+                posicion={viaje.posicion}
+                alto={240}
+              />
+              {enCamino ? (
+                <BarraViaje
+                  progreso={viaje.esProxima ? viaje.progreso : 0}
+                  texto={textoLlegada({
+                    progreso: viaje.progreso,
+                    esProxima: viaje.esProxima,
+                    parada: pedido.seguimiento.parada,
+                    llegada: pedido.seguimiento.llegada,
+                  })}
+                />
+              ) : null}
+              {enCamino && !viaje.esProxima ? (
+                <Text style={[tipo.chico, { color: color.textoSuave }]}>
+                  El repartidor está entregando otro pedido antes del tuyo. Vas a ver la moto cuando salga para tu casa.
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
           <View style={estilos.ticket}>
             <View style={estilos.ticketCabeza}>
               <Text style={[tipo.subtitulo, { color: color.espresso }]}>#{pedido.id}</Text>
@@ -93,7 +125,9 @@ export default function DetallePedido() {
           </View>
 
           <Text style={[tipo.chico, { color: color.textoSuave }]}>
-            El estado se actualiza solo. El mapa del repartidor llega en la próxima etapa.
+            {pedido.tipoEntrega === 'ENVIO' && !mostrarMapa
+              ? 'El estado se actualiza solo. Cuando el repartidor salga, vas a ver la moto en el mapa.'
+              : 'El estado se actualiza solo.'}
           </Text>
           <Boton texto="Volver a la carta" onPress={() => router.dismissTo(RUTA_CARTA)} />
           <Boton texto="Ver mis pedidos" variante="secundario" onPress={() => router.replace('/cliente/pedidos')} />

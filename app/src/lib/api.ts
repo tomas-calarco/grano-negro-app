@@ -63,7 +63,70 @@ export type Pedido = {
   total: number;
   creadoEn: string;
   items: ItemPedido[];
+  seguimiento?: Seguimiento | null;
 };
 
+export const formatoHora = (iso: string) =>
+  new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
 export const formatoFecha = (iso: string) =>
-  new Date(iso).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+// Seguimiento de un envío (etapa 4). Los puntos son [lng, lat].
+export type Punto = [number, number];
+export type Llegada = { desde: string; hasta: string };
+
+// Lo que comparten el cliente y el repartidor para animar la moto
+export type Recorrido = {
+  local: Punto;
+  ruta: Punto[] | null;
+  // Fracciones (0 a 1) del viaje completo que cubre "ruta": el cliente solo recibe el tramo hasta su casa
+  tramo: [number, number];
+  simInicio: string | null;
+  duracionSimulacionSeg: number;
+  // Hasta dónde avanza la moto (0 a 1): frena en la primera casa sin entregar
+  tope: number;
+  ahora: string;
+};
+
+// Seguimiento que ve el cliente
+export type Seguimiento = Recorrido & {
+  destino: Punto;
+  parada: number | null;
+  totalParadas: number | null;
+  // Rango de llegada estimado (ISO), calculado en el servidor
+  llegada: Llegada | null;
+};
+
+// Viaje que ve el repartidor: el recorrido completo con todas las paradas
+export type ParadaViaje = {
+  pedidoId: number;
+  numero: number;
+  punto: Punto;
+  fraccion: number;
+  entregado: boolean;
+  llegada: Llegada | null;
+};
+
+// Punto a una fracción (0 a 1) del recorrido, medido por distancia (igual que en el servidor)
+export function puntoEnRuta(ruta: Punto[] | null, fraccion: number): Punto | null {
+  if (!ruta?.length) return null;
+  if (fraccion <= 0) return ruta[0];
+  if (fraccion >= 1) return ruta[ruta.length - 1];
+  const tramos: number[] = [];
+  let total = 0;
+  for (let i = 1; i < ruta.length; i++) {
+    const d = Math.hypot(ruta[i][0] - ruta[i - 1][0], ruta[i][1] - ruta[i - 1][1]);
+    tramos.push(d);
+    total += d;
+  }
+  let objetivo = total * fraccion;
+  for (let i = 0; i < tramos.length; i++) {
+    if (objetivo <= tramos[i]) {
+      const t = tramos[i] ? objetivo / tramos[i] : 0;
+      return [ruta[i][0] + (ruta[i + 1][0] - ruta[i][0]) * t, ruta[i][1] + (ruta[i + 1][1] - ruta[i][1]) * t];
+    }
+    objetivo -= tramos[i];
+  }
+  return ruta[ruta.length - 1];
+}

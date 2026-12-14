@@ -8,3 +8,12 @@ Las fotos de producto (en `back/public/img`) son las mismas de la landing. Son d
 - Bolsa de granos: https://unsplash.com/photos/ghsa1586bVU
 
 Tipografías: Anton, Fraunces y DM Sans de Google Fonts (licencia OFL).
+
+## Mapa
+
+- Datos del mapa: © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright) (licencia ODbL).
+- Mapa dibujado: [OpenFreeMap](https://openfreemap.org) con [OpenMapTiles](https://openmaptiles.org), estilo "dark".
+- Librería: [MapLibre GL JS](https://maplibre.org) (licencia BSD de 3 cláusulas).
+- Recorridos por las calles: servidor de demostración de [OSRM](https://project-osrm.org) (si no responde, se dibuja una línea recta).
+- Buscador de direcciones: [Photon](https://photon.komoot.io) de Komoot, con datos de OpenStreetMap. Lo consulta solo el servidor, con caché; si no responde, el pin se marca a mano.
+- Los íconos del mapa (grano, casa y moto) son propios.
