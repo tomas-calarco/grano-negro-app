@@ -14,10 +14,29 @@ export default function DetallePedido() {
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const [error, setError] = useState('');
 
+  // Mientras el pedido no termine, se consulta cada 8 segundos para mostrar el estado al día
   useEffect(() => {
-    api<{ pedido: Pedido }>(`/api/pedidos/${encodeURIComponent(id)}`, { token })
-      .then((d) => setPedido(d.pedido))
-      .catch((e) => setError(e instanceof Error ? e.message : 'No pudimos cargar el pedido.'));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let activo = true;
+    const consultar = () => {
+      api<{ pedido: Pedido }>(`/api/pedidos/${encodeURIComponent(id)}`, { token })
+        .then((d) => {
+          if (!activo) return;
+          setPedido(d.pedido);
+          setError('');
+          if (!['ENTREGADO', 'CANCELADO'].includes(d.pedido.estado)) timer = setTimeout(consultar, 8000);
+        })
+        .catch((e) => {
+          if (!activo) return;
+          setError(e instanceof Error ? e.message : 'No pudimos cargar el pedido.');
+          timer = setTimeout(consultar, 15000);
+        });
+    };
+    consultar();
+    return () => {
+      activo = false;
+      clearTimeout(timer);
+    };
   }, [id, token]);
 
   const esNuevo = nuevo === '1';
@@ -74,7 +93,7 @@ export default function DetallePedido() {
           </View>
 
           <Text style={[tipo.chico, { color: color.textoSuave }]}>
-            El seguimiento en vivo (y el mapa del repartidor) llega en las próximas etapas.
+            El estado se actualiza solo. El mapa del repartidor llega en la próxima etapa.
           </Text>
           <Boton texto="Volver a la carta" onPress={() => router.dismissTo(RUTA_CARTA)} />
           <Boton texto="Ver mis pedidos" variante="secundario" onPress={() => router.replace('/cliente/pedidos')} />

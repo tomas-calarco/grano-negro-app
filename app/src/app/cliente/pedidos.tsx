@@ -1,6 +1,6 @@
 import { RUTA_CARTA } from '@/lib/rutas';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Acento, Boton, EstadoBadge, MensajeError, Pantalla, Titulo, Vacio } from '@/componentes/ui';
 import { api, formatoFecha, formatoPrecio, type Pedido } from '@/lib/api';
@@ -13,11 +13,14 @@ export default function MisPedidos() {
   const [error, setError] = useState('');
   const [recargando, setRecargando] = useState(false);
 
-  useEffect(() => {
-    api<{ pedidos: Pedido[] }>('/api/pedidos', { token })
-      .then((d) => setPedidos(d.pedidos))
-      .catch((e) => setError(e instanceof Error ? e.message : 'No pudimos cargar tus pedidos.'));
-  }, [token]);
+  // Se vuelve a pedir cada vez que se entra a la pantalla, así los estados están al día
+  useFocusEffect(
+    useCallback(() => {
+      api<{ pedidos: Pedido[] }>('/api/pedidos', { token })
+        .then((d) => setPedidos(d.pedidos))
+        .catch((e) => setError(e instanceof Error ? e.message : 'No pudimos cargar tus pedidos.'));
+    }, [token]),
+  );
 
   async function recargar() {
     setRecargando(true);
