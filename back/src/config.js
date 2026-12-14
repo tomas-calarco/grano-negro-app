@@ -3,6 +3,8 @@ export const NEGOCIO = {
   costoEnvio: 1500, // PLACEHOLDER: pesos por envío
   maxCantidadPorItem: 20,
   maxItemsPorPedido: 30,
+  // Minutos para pagar con Mercado Pago antes de que el pedido se cancele solo
+  minutosParaPagar: 30,
 
   // Ubicación del local: Palermo, Buenos Aires (PLACEHOLDER)
   local: { lat: -34.5889, lng: -58.4306 },

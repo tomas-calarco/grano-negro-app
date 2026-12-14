@@ -34,6 +34,13 @@ enum MedioPago {
   MERCADO_PAGO
 }
 
+// Solo para pedidos con Mercado Pago
+enum EstadoPago {
+  PENDIENTE
+  APROBADO
+  RECHAZADO
+}
+
 model Usuario {
   id           Int      @id @default(autoincrement())
   email        String   @unique
@@ -98,6 +105,13 @@ model Pedido {
   estado        EstadoPedido @default(RECIBIDO)
   tipoEntrega   TipoEntrega
   medioPago     MedioPago    @default(EFECTIVO)
+  // Mercado Pago (etapa 5): el estado del pago lo confirma el servidor consultando a Mercado Pago
+  estadoPago    EstadoPago?
+  mpOrdenId     String?      @unique
+  mpPagoId      String?      @unique
+  urlPago       String?
+  // Si no se paga antes de esto, el pedido se cancela solo
+  pagoVenceEl   DateTime?
   direccion     String?
   lat           Float?
   lng           Float?

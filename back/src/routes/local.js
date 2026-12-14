@@ -3,6 +3,10 @@ import { prisma } from '../db.js'
 import { requerirAuth } from '../auth.js'
 import { NEGOCIO } from '../config.js'
 import { avisoLejania, sugerirRepartidor } from '../seguimiento.js'
+import { vencerSiToca } from '../pagos/pagos.js'
+
+// Los pedidos con Mercado Pago le llegan al local recién cuando el pago está aprobado
+const pagoListo = { OR: [{ medioPago: 'EFECTIVO' }, { estadoPago: 'APROBADO' }] }
 
 export const localRouter = Router()
 
@@ -40,12 +44,13 @@ function leerId(valor) {
 
 // Pedidos activos + los terminados de hoy (para el resumen)
 localRouter.get('/pedidos', async (req, res) => {
+  await vencerSiToca()
   const inicioDelDia = new Date()
   inicioDelDia.setHours(0, 0, 0, 0)
   const [activos, terminadosHoy] = await Promise.all([
-    prisma.pedido.findMany({ where: { estado: { in: ACTIVOS } }, orderBy: { creadoEn: 'asc' }, include: incluirPedido }),
+    prisma.pedido.findMany({ where: { estado: { in: ACTIVOS }, ...pagoListo }, orderBy: { creadoEn: 'asc' }, include: incluirPedido }),
     prisma.pedido.findMany({
-      where: { estado: { in: ['ENTREGADO', 'CANCELADO'] }, actualizadoEn: { gte: inicioDelDia } },
+      where: { estado: { in: ['ENTREGADO', 'CANCELADO'] }, actualizadoEn: { gte: inicioDelDia }, ...pagoListo },
       orderBy: { actualizadoEn: 'desc' },
       take: 30,
       include: incluirPedido,
@@ -67,7 +72,7 @@ localRouter.get('/pedidos', async (req, res) => {
 
 localRouter.patch('/pedidos/:id/estado', async (req, res) => {
   const id = leerId(req.params.id)
-  const pedido = id && (await prisma.pedido.findUnique({ where: { id } }))
+  const pedido = id && (await prisma.pedido.findFirst({ where: { id, ...pagoListo } }))
   if (!pedido) return res.status(404).json({ error: 'No encontramos ese pedido.' })
 
   const nuevo = req.body?.estado
@@ -88,7 +93,7 @@ localRouter.patch('/pedidos/:id/estado', async (req, res) => {
 
 localRouter.patch('/pedidos/:id/repartidor', async (req, res) => {
   const id = leerId(req.params.id)
-  const pedido = id && (await prisma.pedido.findUnique({ where: { id } }))
+  const pedido = id && (await prisma.pedido.findFirst({ where: { id, ...pagoListo } }))
   if (!pedido) return res.status(404).json({ error: 'No encontramos ese pedido.' })
   if (pedido.tipoEntrega !== 'ENVIO') return res.status(400).json({ error: 'Este pedido es para retirar.' })
   if (!['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(pedido.estado)) {

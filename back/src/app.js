@@ -7,6 +7,8 @@ import { repartidorRouter } from './routes/repartidor.js'
 import { pedidosRouter } from './routes/pedidos.js'
 import { localRouter } from './routes/local.js'
 import { geoRouter } from './routes/geo.js'
+import { pagosRouter } from './routes/pagos.js'
+import { mpActivo } from './pagos/mercadopago.js'
 import { NEGOCIO } from './config.js'
 
 export const app = express()
@@ -26,10 +28,11 @@ app.use('/api/repartidor', repartidorRouter)
 app.use('/api/pedidos', pedidosRouter)
 app.use('/api/local', localRouter)
 app.use('/api/geo', geoRouter)
+app.use('/api/pagos', pagosRouter)
 
 // Reglas públicas que la app muestra (el servidor igual las vuelve a aplicar)
 app.get('/api/negocio', (req, res) =>
-  res.json({ costoEnvio: NEGOCIO.costoEnvio, local: NEGOCIO.local, radioEnvioKm: NEGOCIO.radioEnvioKm }),
+  res.json({ costoEnvio: NEGOCIO.costoEnvio, local: NEGOCIO.local, radioEnvioKm: NEGOCIO.radioEnvioKm, mercadoPago: mpActivo() }),
 )
 
 app.use((req, res) => res.status(404).json({ error: 'No encontrado.' }))

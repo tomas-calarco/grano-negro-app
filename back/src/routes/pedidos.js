@@ -4,6 +4,8 @@ import { requerirAuth } from '../auth.js'
 import { NEGOCIO } from '../config.js'
 import { distanciaKm, seguimientoCliente } from '../seguimiento.js'
 import { direccionDe } from '../geo.js'
+import { crearOrden, ErrorMercadoPago, mpActivo } from '../pagos/mercadopago.js'
+import { vencerSiToca, verificarPago } from '../pagos/pagos.js'
 
 export const pedidosRouter = Router()
 
@@ -63,7 +65,7 @@ async function armarItems(itemsPedidos) {
   })
 }
 
-// Crear un pedido (pago en efectivo; Mercado Pago llega en la etapa 5)
+// Crear un pedido, en efectivo o con Mercado Pago
 pedidosRouter.post('/', async (req, res) => {
   const tipoEntrega = req.body?.tipoEntrega
   if (!['RETIRO', 'ENVIO'].includes(tipoEntrega)) {
@@ -103,6 +105,11 @@ pedidosRouter.post('/', async (req, res) => {
     direccion = [direccion, `entre ${entreCalles}`, piso && `Piso ${piso}`, depto && `Depto ${depto}`].filter(Boolean).join(' · ').slice(0, 200)
   }
 
+  const medioPago = req.body?.medioPago === 'MERCADO_PAGO' ? 'MERCADO_PAGO' : 'EFECTIVO'
+  if (medioPago === 'MERCADO_PAGO' && !mpActivo()) {
+    return res.status(503).json({ error: 'Mercado Pago no está disponible en este momento. Podés pagar en efectivo.' })
+  }
+
   let items
   try {
     items = await armarItems(req.body?.items)
@@ -118,7 +125,11 @@ pedidosRouter.post('/', async (req, res) => {
     data: {
       clienteId: req.usuario.id,
       tipoEntrega,
-      medioPago: 'EFECTIVO',
+      medioPago,
+      ...(medioPago === 'MERCADO_PAGO' && {
+        estadoPago: 'PENDIENTE',
+        pagoVenceEl: new Date(Date.now() + NEGOCIO.minutosParaPagar * 60 * 1000),
+      }),
       direccion: tipoEntrega === 'ENVIO' ? direccion : null,
       lat,
       lng,
@@ -129,11 +140,31 @@ pedidosRouter.post('/', async (req, res) => {
     },
     include: incluirDetalle,
   })
-  res.status(201).json({ pedido })
+  if (medioPago === 'EFECTIVO') return res.status(201).json({ pedido })
+
+  // Con Mercado Pago: se arma la orden con el total del servidor y se devuelve el link para pagar
+  try {
+    const orden = await crearOrden(pedido)
+    const conPago = await prisma.pedido.update({
+      where: { id: pedido.id },
+      data: { mpOrdenId: orden.id, urlPago: orden.url },
+      include: incluirDetalle,
+    })
+    res.status(201).json({ pedido: conPago, urlPago: orden.url })
+  } catch (error) {
+    // Si Mercado Pago no responde, el pedido no sigue: se cancela para que no quede colgado
+    await prisma.pedido.update({ where: { id: pedido.id }, data: { estado: 'CANCELADO', pagoVenceEl: null } })
+    if (error instanceof ErrorMercadoPago) {
+      console.error(error.message)
+      return res.status(502).json({ error: 'No pudimos conectar con Mercado Pago. Probá de nuevo o pagá en efectivo.' })
+    }
+    throw error
+  }
 })
 
 // Mis pedidos, del más nuevo al más viejo
 pedidosRouter.get('/', async (req, res) => {
+  await vencerSiToca()
   const pedidos = await prisma.pedido.findMany({
     where: { clienteId: req.usuario.id },
     orderBy: { creadoEn: 'desc' },
@@ -152,6 +183,12 @@ pedidosRouter.get('/:id', async (req, res) => {
     include: { ...incluirDetalle, viaje: { include: { pedidos: { select: { id: true, estado: true } } } } },
   })
   if (!pedido) return res.status(404).json({ error: 'No encontramos ese pedido.' })
+  // Si espera el pago, le preguntamos a Mercado Pago cómo está (al volver de pagar, por ejemplo)
+  if (pedido.estadoPago === 'PENDIENTE') {
+    await verificarPago(pedido)
+    const actual = await prisma.pedido.findUnique({ where: { id }, select: { estado: true, estadoPago: true, mpPagoId: true } })
+    Object.assign(pedido, actual)
+  }
   // El viaje completo no se manda: tiene las direcciones de otros clientes
   const { viaje, ...resto } = pedido
   res.json({ pedido: { ...resto, seguimiento: seguimientoCliente(pedido, viaje) } })
