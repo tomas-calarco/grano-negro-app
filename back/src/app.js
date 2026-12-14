@@ -5,6 +5,7 @@ import { authRouter } from './routes/auth.js'
 import { cartaRouter } from './routes/carta.js'
 import { repartidorRouter } from './routes/repartidor.js'
 import { pedidosRouter } from './routes/pedidos.js'
+import { localRouter } from './routes/local.js'
 import { NEGOCIO } from './config.js'
 
 export const app = express()
@@ -22,6 +23,7 @@ app.use('/api/auth', authRouter)
 app.use('/api/carta', cartaRouter)
 app.use('/api/repartidor', repartidorRouter)
 app.use('/api/pedidos', pedidosRouter)
+app.use('/api/local', localRouter)
 
 // Reglas públicas que la app muestra (el servidor igual las vuelve a aplicar)
 app.get('/api/negocio', (req, res) => res.json({ costoEnvio: NEGOCIO.costoEnvio }))
