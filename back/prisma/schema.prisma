@@ -45,6 +45,7 @@ model Usuario {
 
   pedidos  Pedido[] @relation("PedidosCliente")
   entregas Pedido[] @relation("PedidosRepartidor")
+  viajes   Viaje[]
 }
 
 model Categoria {
@@ -104,6 +105,9 @@ model Pedido {
   costoEnvio    Int          @default(0)
   total         Int
   notas         String?
+  // Salida del repartidor (etapa 4): en qué viaje va y en qué número de parada
+  viajeId       Int?
+  parada        Int?
   creadoEn      DateTime     @default(now())
   actualizadoEn DateTime     @updatedAt
 
@@ -111,6 +115,7 @@ model Pedido {
   cliente      Usuario  @relation("PedidosCliente", fields: [clienteId], references: [id])
   repartidorId Int?
   repartidor   Usuario? @relation("PedidosRepartidor", fields: [repartidorId], references: [id])
+  viaje        Viaje?   @relation(fields: [viajeId], references: [id])
 
   items ItemPedido[]
 }
@@ -127,4 +132,22 @@ model ItemPedido {
   pedido     Pedido   @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
   productoId Int
   producto   Producto @relation(fields: [productoId], references: [id])
+}
+
+// Una salida del repartidor con uno o varios pedidos (hasta 3), en un solo recorrido
+model Viaje {
+  id           Int       @id @default(autoincrement())
+  // Recorrido completo: del local por todas las paradas, lista de puntos [lng, lat]
+  ruta         Json
+  // Por cada parada, en orden: { pedidoId, fraccion (0 a 1 del recorrido), segundos desde la salida }
+  paradas      Json
+  // Cuánto tarda el recorrido de verdad, en segundos (según OSRM o una velocidad promedio)
+  duracionSeg  Int
+  salioEn      DateTime  @default(now())
+  // Si el repartidor tocó "Simular viaje", cuándo empezó la simulación
+  simInicio    DateTime?
+
+  repartidorId Int
+  repartidor   Usuario   @relation(fields: [repartidorId], references: [id])
+  pedidos      Pedido[]
 }

@@ -1,6 +1,8 @@
 import { Router } from 'express'
 import { prisma } from '../db.js'
 import { requerirAuth } from '../auth.js'
+import { NEGOCIO } from '../config.js'
+import { avisoLejania, sugerirRepartidor } from '../seguimiento.js'
 
 export const localRouter = Router()
 
@@ -49,8 +51,16 @@ localRouter.get('/pedidos', async (req, res) => {
       include: incluirPedido,
     }),
   ])
+  // Sugerencia de repartidor para los envíos sin asignar: el del local no tiene que mirar direcciones
+  const repartidores = await prisma.usuario.findMany({ where: { rol: 'REPARTIDOR' }, select: { id: true, nombre: true } })
+  const pendientes = activos.filter((p) => p.repartidorId && ['EN_PREPARACION', 'LISTO'].includes(p.estado))
+  const enCamino = activos.filter((p) => p.estado === 'EN_CAMINO')
   res.json({
-    pedidos: activos.map((p) => ({ ...p, cambiosPermitidos: cambiosPermitidos(p) })),
+    pedidos: activos.map((p) => ({
+      ...p,
+      cambiosPermitidos: cambiosPermitidos(p),
+      sugerencia: ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.estado) ? sugerirRepartidor(p, repartidores, pendientes, enCamino) : null,
+    })),
     terminadosHoy,
   })
 })
@@ -90,6 +100,13 @@ localRouter.patch('/pedidos/:id/repartidor', async (req, res) => {
     repartidorId = leerId(req.body.repartidorId)
     const repartidor = repartidorId && (await prisma.usuario.findFirst({ where: { id: repartidorId, rol: 'REPARTIDOR' } }))
     if (!repartidor) return res.status(400).json({ error: 'Ese repartidor no existe.' })
+    // Cada salida lleva como máximo NEGOCIO.maxPedidosPorViaje pedidos
+    const pendientes = await prisma.pedido.count({
+      where: { repartidorId, id: { not: id }, tipoEntrega: 'ENVIO', estado: { in: ['RECIBIDO', 'EN_PREPARACION', 'LISTO'] } },
+    })
+    if (pendientes >= NEGOCIO.maxPedidosPorViaje) {
+      return res.status(409).json({ error: `${repartidor.nombre} ya tiene ${pendientes} pedidos para su próxima salida. Elegí otro repartidor.` })
+    }
   }
   if (repartidorId === null && pedido.estado === 'LISTO') {
     return res.status(400).json({ error: 'Un envío listo tiene que tener repartidor.' })
@@ -97,6 +114,22 @@ localRouter.patch('/pedidos/:id/repartidor', async (req, res) => {
 
   const actualizado = await prisma.pedido.update({ where: { id }, data: { repartidorId }, include: incluirPedido })
   res.json({ pedido: { ...actualizado, cambiosPermitidos: cambiosPermitidos(actualizado) } })
+})
+
+// Antes de asignar: ¿el pedido queda lejos de los otros del repartidor? (solo avisa, no bloquea)
+localRouter.get('/pedidos/:id/aviso-asignacion', async (req, res) => {
+  const id = leerId(req.params.id)
+  const repartidorId = leerId(req.query.repartidorId)
+  const [pedido, repartidor] = await Promise.all([
+    id && prisma.pedido.findUnique({ where: { id } }),
+    repartidorId && prisma.usuario.findFirst({ where: { id: repartidorId, rol: 'REPARTIDOR' }, select: { nombre: true } }),
+  ])
+  if (!pedido || !repartidor) return res.status(404).json({ error: 'No encontramos ese pedido o repartidor.' })
+  const suyos = await prisma.pedido.findMany({
+    where: { repartidorId, id: { not: id }, tipoEntrega: 'ENVIO', estado: { in: ['EN_PREPARACION', 'LISTO'] } },
+    select: { lat: true, lng: true },
+  })
+  res.json({ aviso: pedido.tipoEntrega === 'ENVIO' ? avisoLejania(pedido, repartidor.nombre.split(' ')[0], suyos) : null })
 })
 
 localRouter.get('/repartidores', async (req, res) => {

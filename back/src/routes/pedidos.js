@@ -2,6 +2,8 @@ import { Router } from 'express'
 import { prisma } from '../db.js'
 import { requerirAuth } from '../auth.js'
 import { NEGOCIO } from '../config.js'
+import { distanciaKm, seguimientoCliente } from '../seguimiento.js'
+import { direccionDe } from '../geo.js'
 
 export const pedidosRouter = Router()
 
@@ -67,11 +69,39 @@ pedidosRouter.post('/', async (req, res) => {
   if (!['RETIRO', 'ENVIO'].includes(tipoEntrega)) {
     return res.status(400).json({ error: 'Elegí si lo retirás o te lo enviamos.' })
   }
-  const direccion = String(req.body?.direccion ?? '').trim().slice(0, 200)
-  if (tipoEntrega === 'ENVIO' && direccion.length < 5) {
-    return res.status(400).json({ error: 'Escribí la dirección de entrega.' })
-  }
+  let direccion = String(req.body?.direccion ?? '').trim().slice(0, 200)
+  // Entre calles (obligatorio con envío), piso y depto (opcionales)
+  const texto = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max)
+  const entreCalles = texto(req.body?.entreCalles, 80).replace(/^(entre|e\/)\s*/i, '')
+  const piso = texto(req.body?.piso, 10)
+  const depto = texto(req.body?.depto, 10)
   const notas = String(req.body?.notas ?? '').trim().slice(0, 300) || null
+
+  // Con envío, la ubicación (el pin del mapa) es obligatoria y tiene que estar dentro del radio
+  let lat = null
+  let lng = null
+  if (tipoEntrega === 'ENVIO') {
+    lat = Number(req.body?.lat)
+    lng = Number(req.body?.lng)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return res.status(400).json({ error: 'Marcá en el mapa dónde te lo llevamos.' })
+    }
+    if (distanciaKm(NEGOCIO.local, { lat, lng }) > NEGOCIO.radioEnvioKm) {
+      return res.status(400).json({ error: `Por ahora llegamos hasta ${NEGOCIO.radioEnvioKm} km del local.` })
+    }
+    // La dirección que se guarda sale del pin, no de lo que se escribió: así siempre coinciden.
+    // Si el buscador no responde, se usa la escrita.
+    try {
+      const delPin = await direccionDe(lat, lng)
+      if (delPin?.texto) direccion = delPin.texto
+    } catch {
+      // Photon no respondió: seguimos con la dirección escrita
+    }
+    if (direccion.length < 5) return res.status(400).json({ error: 'Escribí la dirección de entrega.' })
+    if (entreCalles.length < 5) return res.status(400).json({ error: 'Contanos entre qué calles está, así el repartidor la encuentra más rápido.' })
+    // Todo junto en una línea, así el local y el repartidor lo ven al lado de la dirección
+    direccion = [direccion, `entre ${entreCalles}`, piso && `Piso ${piso}`, depto && `Depto ${depto}`].filter(Boolean).join(' · ').slice(0, 200)
+  }
 
   let items
   try {
@@ -90,6 +120,8 @@ pedidosRouter.post('/', async (req, res) => {
       tipoEntrega,
       medioPago: 'EFECTIVO',
       direccion: tipoEntrega === 'ENVIO' ? direccion : null,
+      lat,
+      lng,
       notas,
       costoEnvio,
       total: subtotal + costoEnvio,
@@ -117,8 +149,10 @@ pedidosRouter.get('/:id', async (req, res) => {
   if (!Number.isInteger(id)) return res.status(404).json({ error: 'No encontramos ese pedido.' })
   const pedido = await prisma.pedido.findFirst({
     where: { id, clienteId: req.usuario.id },
-    include: incluirDetalle,
+    include: { ...incluirDetalle, viaje: { include: { pedidos: { select: { id: true, estado: true } } } } },
   })
   if (!pedido) return res.status(404).json({ error: 'No encontramos ese pedido.' })
-  res.json({ pedido })
+  // El viaje completo no se manda: tiene las direcciones de otros clientes
+  const { viaje, ...resto } = pedido
+  res.json({ pedido: { ...resto, seguimiento: seguimientoCliente(pedido, viaje) } })
 })

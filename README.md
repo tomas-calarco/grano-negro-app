@@ -22,6 +22,7 @@ Son públicas a propósito, para que cualquiera pueda probar la demo. No son con
 |---|---|---|---|
 | Cliente | `cliente@grano-negro.test` | `demo1234` | app |
 | Repartidor | `repartidor@grano-negro.test` | `demo1234` | app |
+| Repartidora | `repartidora@grano-negro.test` | `demo1234` | app |
 | Local | `local@grano-negro.test` | `demo1234` | panel |
 
 ## Correrlo en tu compu

@@ -8,6 +8,8 @@ import { prisma } from '../src/db.js'
 const CUENTAS_DEMO = [
   { email: 'cliente@grano-negro.test', nombre: 'Clara Cliente', rol: 'CLIENTE' }, // PLACEHOLDER
   { email: 'repartidor@grano-negro.test', nombre: 'Rami Repartidor', rol: 'REPARTIDOR' }, // PLACEHOLDER
+  // Segunda repartidora: así el panel tiene entre quién elegir al sugerir
+  { email: 'repartidora@grano-negro.test', nombre: 'Vale Repartidora', rol: 'REPARTIDOR' }, // PLACEHOLDER
   { email: 'local@grano-negro.test', nombre: 'Grano Negro (local)', rol: 'LOCAL' },
 ]
 const PASSWORD_DEMO = 'demo1234'
@@ -60,6 +62,7 @@ async function main() {
   // Borrar en orden por las relaciones
   await prisma.itemPedido.deleteMany()
   await prisma.pedido.deleteMany()
+  await prisma.viaje.deleteMany()
   await prisma.producto.deleteMany()
   await prisma.categoria.deleteMany()
   await prisma.opcion.deleteMany()
