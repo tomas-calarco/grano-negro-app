@@ -215,7 +215,7 @@ h1, h2, p { margin: 0; }
 
 /* Tablero: una columna por estado */
 .tablero { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: var(--s-3); align-items: start; }
-.columna { display: grid; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-md); background: rgb(74 44 29 / 0.35); }
+.columna { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-md); background: rgb(74 44 29 / 0.35); }
 .columna__titulo { display: flex; align-items: center; gap: var(--s-2); font: 400 20px/24px var(--f-display); text-transform: uppercase; }
 .columna__n { font: 700 13px/1 var(--f-texto); padding: 4px 8px; border-radius: var(--r-pill); background: var(--espresso); color: var(--texto-suave); }
 .columna__vacio { padding: var(--s-2) 0; }
@@ -229,7 +229,7 @@ h1, h2, p { margin: 0; }
   background: var(--tostado);
   animation: entrar var(--dur-entrar) ease-out both;
 }
-.pedido { min-width: 0; }
+.pedido { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .pedido--nuevo { border-color: var(--caramelo); }
 .pedido__cabeza { display: flex; align-items: center; gap: var(--s-2); }
 .pedido__numero { margin: 0; font: 400 24px/28px var(--f-display); }
@@ -245,7 +245,7 @@ h1, h2, p { margin: 0; }
 .pedido__notas { font: italic 400 15px/22px var(--f-acento); color: var(--crema); }
 .pedido__total { display: flex; justify-content: space-between; align-items: baseline; color: var(--texto-suave); font-size: 14px; }
 .pedido__total strong { color: var(--crema); font-size: 18px; }
-.pedido__acciones { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-top: var(--s-1); }
+.pedido__acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); margin-top: var(--s-1); }
 .pedido__acciones .boton { flex: 1; }
 .pedido__ayuda { font-size: 13px; }
 /* Repartidor sugerido por el servidor: se acepta con un clic o se cambia a mano */

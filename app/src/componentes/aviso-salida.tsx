@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInUp } from 'react-native-reanimated';
@@ -18,6 +18,7 @@ const abrirPedido = (id: number) => router.push({ pathname: '/cliente/pedido/[id
 export function AvisoSalida() {
   const { token } = useSesion();
   const { top } = useSafeAreaInsets();
+  const pathname = usePathname();
   const [pedidoId, setPedidoId] = useState<number | null>(null);
 
   useEffect(() => alTocarAviso(abrirPedido), []);
@@ -48,6 +49,8 @@ export function AvisoSalida() {
     };
   }, [token]);
 
+  // Si ya está mirando ese pedido, no hace falta avisarle
+  if (pedidoId && pathname === `/cliente/pedido/${pedidoId}`) setPedidoId(null);
   if (!pedidoId) return null;
   return (
     <View style={[estilos.lugar, { top: top + espacio[2] }]} pointerEvents="box-none">
