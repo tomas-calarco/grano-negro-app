@@ -43,7 +43,8 @@ export default function DetallePedido() {
     };
   }, [id, token]);
 
-  const esNuevo = nuevo === '1';
+  // El saludo dura hasta que el local lo confirma: después va el número de pedido
+  const esNuevo = nuevo === '1' && (!pedido || pedido.estado === 'RECIBIDO');
   const esperandoPago = pedido?.estado === 'RECIBIDO' && pedido.estadoPago === 'PENDIENTE';
   const pagoAprobado = pedido?.medioPago === 'MERCADO_PAGO' && pedido.estadoPago === 'APROBADO';
 
