@@ -121,7 +121,9 @@ Nunca texto de lectura por debajo de 14px.
 
 ## 6. Ícono y marca
 
-- **Ícono de la app**: la taza **vista desde arriba**, como el final del hero de la landing: plato y taza blancos sobre espresso, la espuma con el latte art **"grano negro"** en Fraunces itálica, el asa a la derecha.
+- **Ícono de la app**: la taza **vista desde arriba**, como el final del hero de la landing: taza blanca sobre espresso, la espuma con el latte art **"grano negro"** en Fraunces itálica, el asa a la derecha. Sin plato: así el nombre se lee también en chico. Sale del mismo 3D de la landing.
+- **Versión de un color** (íconos temáticos de Android y avisos): la taza desde arriba con un grano en el medio, en blanco.
+- Favicon de la app web: la misma taza, sin texto.
 - Splash: fondo espresso con el mismo dibujo centrado.
 - Favicon del panel: el mismo grano del favicon de la landing.
 - En la app, el nombre "GRANO NEGRO" se escribe en Anton.

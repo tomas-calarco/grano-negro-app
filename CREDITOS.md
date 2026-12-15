@@ -7,6 +7,8 @@ Las fotos de producto (en `back/public/img`) son las mismas de la landing. Son d
 - Medialuna: https://unsplash.com/photos/VzUE5RtCuBA
 - Bolsa de granos: https://unsplash.com/photos/ghsa1586bVU
 
+El ícono de la app sale de la taza en 3D de la landing (hecha con [Three.js](https://threejs.org), licencia MIT) y usa la misma foto de espuma.
+
 Tipografías: Anton, Fraunces y DM Sans de Google Fonts (licencia OFL).
 
 ## Mapa
