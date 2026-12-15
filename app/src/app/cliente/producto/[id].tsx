@@ -8,6 +8,7 @@ import { Boton, Contador, OpcionElegible, Precio } from '@/componentes/ui';
 import { formatoPrecio, urlImagen, type Opcion } from '@/lib/api';
 import { MAX_CANTIDAD, useCarrito } from '@/lib/carrito';
 import { useCarta } from '@/lib/carta';
+import { conEspacio } from '@/lib/teclado';
 import { ANCHO_MAXIMO_WEB, MARGEN, color, espacio, radio, tipo } from '@/tema';
 
 // Hoja crema con el detalle del producto: opciones, cantidad y "Agregar"
@@ -89,6 +90,7 @@ export default function DetalleProducto() {
                   elegida={Boolean(elegidas[g.id]?.includes(o.id))}
                   multiple={!g.unica}
                   onPress={() => tocar(g.id, o.id, g.unica)}
+                  {...conEspacio(() => tocar(g.id, o.id, g.unica))}
                 />
               ))}
             </View>

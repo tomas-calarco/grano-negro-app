@@ -15,7 +15,7 @@ export type Producto = {
   imagen: string | null;
   grupos: GrupoOpciones[];
 };
-export type Categoria = { id: number; nombre: string; productos: Producto[] };
+export type Categoria = { id: number; nombre: string; sumaSello: boolean; productos: Producto[] };
 
 export class ErrorApi extends Error {
   constructor(mensaje: string, public status = 0) {
@@ -50,8 +50,11 @@ export type ItemPedido = {
   cantidad: number;
   precioUnitario: number;
   opciones: string[];
+  // Unidades gratis por la tarjeta de sellos
+  gratis: number;
   producto: { nombre: string; imagen: string | null };
 };
+export type Calificacion = { estrellas: number; comentario: string | null };
 export type Pedido = {
   id: number;
   estado: EstadoPedido;
@@ -61,10 +64,16 @@ export type Pedido = {
   urlPago: string | null;
   direccion: string | null;
   notas: string | null;
+  // Código de 4 números para darle al repartidor (solo envíos)
+  codigoEntrega: string | null;
   costoEnvio: number;
+  descuento: number;
   total: number;
   creadoEn: string;
   items: ItemPedido[];
+  calificacion: Calificacion | null;
+  // Solo viene en el detalle
+  repartidor?: { nombre: string } | null;
   seguimiento?: Seguimiento | null;
 };
 
@@ -109,6 +118,12 @@ export type ParadaViaje = {
   entregado: boolean;
   llegada: Llegada | null;
 };
+
+// Distancia en metros entre dos puntos (aproximación plana: alcanza para cuadras)
+export function metrosEntre(a: Punto, b: Punto) {
+  const x = (b[0] - a[0]) * Math.cos((((a[1] + b[1]) / 2) * Math.PI) / 180);
+  return Math.hypot(x, b[1] - a[1]) * 111195;
+}
 
 // Punto a una fracción (0 a 1) del recorrido, medido por distancia (igual que en el servidor)
 export function puntoEnRuta(ruta: Punto[] | null, fraccion: number): Punto | null {

@@ -87,7 +87,7 @@ export function Campo({ etiqueta, error, ...props }: TextInputProps & { etiqueta
         {...props}
         onFocus={(e) => { setEnfocado(true); props.onFocus?.(e); }}
         onBlur={(e) => { setEnfocado(false); props.onBlur?.(e); }}
-        style={[estilos.input, enfocado && estilos.inputFoco, Boolean(error) && estilos.inputError]}
+        style={[estilos.input, props.style, enfocado && estilos.inputFoco, Boolean(error) && estilos.inputError]}
       />
     </View>
   );

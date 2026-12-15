@@ -5,16 +5,19 @@ import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSh
 import { BuscadorDireccion } from '@/componentes/buscador-direccion';
 import { Acento, Boton, Campo, Contador, MensajeError, Pantalla, Titulo, Vacio } from '@/componentes/ui';
 import { api, formatoPrecio, type Pedido } from '@/lib/api';
+import { activarAvisos } from '@/lib/avisos';
 import { useCarrito } from '@/lib/carrito';
 import { useCarta } from '@/lib/carta';
 import { useSesion } from '@/lib/sesion';
+import { textoGratis, useTarjeta } from '@/lib/use-tarjeta';
+import { conEspacio } from '@/lib/teclado';
 import { color, espacio, fuente, radio, tipo } from '@/tema';
 
 type Entrega = 'RETIRO' | 'ENVIO';
 
 export default function Carrito() {
   const { token } = useSesion();
-  const { costoEnvio, local, radioEnvioKm, mercadoPago } = useCarta();
+  const { categorias, costoEnvio, local, radioEnvioKm, mercadoPago } = useCarta();
   const [medioPago, setMedioPago] = useState<'EFECTIVO' | 'MERCADO_PAGO'>('EFECTIVO');
   const { items, subtotal, cambiarCantidad, vaciar } = useCarrito();
   const [entrega, setEntrega] = useState<Entrega>('RETIRO');
@@ -33,7 +36,15 @@ export default function Carrito() {
   const [enviando, setEnviando] = useState(false);
 
   const envio = entrega === 'ENVIO' ? (costoEnvio ?? 0) : 0;
-  const total = subtotal + envio;
+  // Café gratis de la tarjeta de sellos: el servidor descuenta el café más caro; acá se muestra lo mismo
+  const { tarjeta } = useTarjeta();
+  const [quiereGratis, setQuiereGratis] = useState(false);
+  const idsCafe = new Set(categorias?.filter((c) => c.sumaSello).flatMap((c) => c.productos.map((p) => p.id)));
+  const masCaro = Math.max(0, ...items.filter((i) => idsCafe.has(i.producto.id)).map((i) => i.precioUnitario));
+  const usarGratis = quiereGratis && masCaro > 0 && (tarjeta?.gratis ?? 0) > 0;
+  const descuento = usarGratis ? masCaro : 0;
+  const total = subtotal + envio - descuento;
+  const conMercadoPago = medioPago === 'MERCADO_PAGO' && total > 0;
 
   function volver() {
     if (router.canGoBack()) router.back();
@@ -68,7 +79,8 @@ export default function Carrito() {
         token,
         body: {
           tipoEntrega: entrega,
-          medioPago,
+          medioPago: conMercadoPago ? 'MERCADO_PAGO' : 'EFECTIVO',
+          usarCafeGratis: usarGratis || undefined,
           direccion: entrega === 'ENVIO' ? direccion.trim() : undefined,
           entreCalles: entrega === 'ENVIO' ? entreCalles.trim() : undefined,
           piso: entrega === 'ENVIO' ? piso.trim() || undefined : undefined,
@@ -80,6 +92,8 @@ export default function Carrito() {
         },
       });
       vaciar();
+      // Es el momento de pedir permiso: el aviso sirve para saber cuándo sale el envío
+      if (entrega === 'ENVIO') activarAvisos(token);
       if (urlPago) {
         // A pagar en Mercado Pago. Al volver, el detalle del pedido confirma el pago con el servidor.
         if (Platform.OS === 'web') {
@@ -148,6 +162,7 @@ export default function Carrito() {
                       role="radio"
                       aria-checked={activo}
                       onPress={() => setEntrega(valor)}
+                      {...conEspacio(() => setEntrega(valor))}
                       style={({ focused }: { pressed: boolean; focused?: boolean }) => [estilos.segmento, activo && estilos.segmentoActivo, focused && estilos.foco]}
                     >
                       <Text style={[tipo.cuerpo, { fontFamily: fuente.textoBold, color: activo ? color.espresso : color.crema }]}>{texto}</Text>
@@ -204,7 +219,38 @@ export default function Carrito() {
               <Campo etiqueta="Notas (opcional)" value={notas} onChangeText={setNotas} maxLength={300} placeholder="Ej.: sin azúcar" />
             </View>
 
-            <View style={{ gap: espacio[3] }}>
+            {tarjeta && tarjeta.gratis > 0 ? (
+              <Pressable
+                role="checkbox"
+                aria-checked={usarGratis}
+                aria-disabled={masCaro === 0}
+                disabled={masCaro === 0}
+                onPress={() => setQuiereGratis(!quiereGratis)}
+                {...conEspacio(() => setQuiereGratis(!quiereGratis))}
+                style={({ focused }: { pressed: boolean; focused?: boolean }) => [
+                  estilos.gratis,
+                  usarGratis && estilos.segmentoActivo,
+                  focused && estilos.foco,
+                ]}
+              >
+                <View style={[estilos.casilla, usarGratis && { backgroundColor: color.cereza, borderColor: color.cereza }]}>
+                  {usarGratis ? <Text style={[tipo.chico, { fontFamily: fuente.textoBold, color: color.crema }]}>✓</Text> : null}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[tipo.cuerpo, { fontFamily: fuente.textoBold, color: usarGratis ? color.espresso : color.crema }]}>
+                    {textoGratis(tarjeta.gratis)}
+                  </Text>
+                  <Text style={[tipo.chico, { color: usarGratis ? color.textoSuaveClaro : color.textoSuave }]}>
+                    {masCaro === 0 ? 'Agregá un café para usarlo.' : usarGratis ? 'Lo usás en este pedido.' : 'Tocá para usarlo en este pedido.'}
+                  </Text>
+                </View>
+              </Pressable>
+            ) : null}
+
+            {total === 0 ? (
+              <Text style={[tipo.cuerpo, { color: color.textoSuave }]}>No tenés nada que pagar: invita la casa.</Text>
+            ) : null}
+            <View style={[{ gap: espacio[3] }, total === 0 && { display: 'none' }]}>
               <Text style={[tipo.subtitulo, { color: color.crema }]}>Pago</Text>
               <View style={estilos.segmentos} role="radiogroup" aria-label="Forma de pago">
                 {(
@@ -223,6 +269,7 @@ export default function Carrito() {
                       aria-disabled={deshabilitado}
                       disabled={deshabilitado}
                       onPress={() => setMedioPago(valor)}
+                      {...conEspacio(() => setMedioPago(valor))}
                       style={({ focused }: { pressed: boolean; focused?: boolean }) => [
                         estilos.segmento,
                         activo && estilos.segmentoActivo,
@@ -246,12 +293,13 @@ export default function Carrito() {
             <View style={estilos.totales}>
               <Linea texto="Subtotal" valor={formatoPrecio(subtotal)} />
               {entrega === 'ENVIO' ? <Linea texto="Envío" valor={formatoPrecio(envio)} /> : null}
+              {usarGratis ? <Linea texto="Café gratis" valor={`- ${formatoPrecio(descuento)}`} /> : null}
               <Linea texto="Total" valor={formatoPrecio(total)} fuerte />
             </View>
 
             {error ? <MensajeError>{error}</MensajeError> : null}
             <Boton
-              texto={medioPago === 'MERCADO_PAGO' ? `Pagar ${formatoPrecio(total)} con Mercado Pago` : `Confirmar pedido · ${formatoPrecio(total)}`}
+              texto={conMercadoPago ? `Pagar ${formatoPrecio(total)} con Mercado Pago` : `Confirmar pedido · ${formatoPrecio(total)}`}
               onPress={confirmar}
               cargando={enviando}
             />
@@ -286,6 +334,18 @@ const estilos = StyleSheet.create({
     borderWidth: 1,
     borderColor: color.tostado,
   },
+  gratis: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacio[3],
+    minHeight: 64,
+    paddingHorizontal: espacio[3],
+    paddingVertical: espacio[2],
+    borderRadius: radio.md,
+    borderWidth: 1,
+    borderColor: color.tostado,
+  },
+  casilla: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: color.textoSuave, alignItems: 'center', justifyContent: 'center' },
   segmentoActivo: { backgroundColor: color.crema, borderColor: color.crema },
   foco: { outlineWidth: 3, outlineStyle: 'solid', outlineColor: color.espuma, outlineOffset: 3 } as object,
   totales: { gap: espacio[2], paddingTop: espacio[3], borderTopWidth: 1, borderTopColor: color.tostado },

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { almacen } from './almacen';
 import { api, type Usuario } from './api';
+import { desactivarAvisos } from './avisos';
 
 const CLAVE = 'gn-token';
 
@@ -55,6 +56,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   }
 
   async function salir() {
+    if (usuario?.rol === 'CLIENTE') await desactivarAvisos(token);
     await almacen.borrar(CLAVE);
     setToken(null);
     setUsuario(null);

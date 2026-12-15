@@ -7,12 +7,15 @@ import { formatoPrecio, urlImagen, type Producto } from '@/lib/api';
 import { useCarrito } from '@/lib/carrito';
 import { useCarta } from '@/lib/carta';
 import { useSesion } from '@/lib/sesion';
+import { textoGratis, useTarjeta } from '@/lib/use-tarjeta';
+import { conEspacio } from '@/lib/teclado';
 import { color, espacio, fuente, radio, tipo } from '@/tema';
 
 export default function CartaCliente() {
   const { usuario, salir } = useSesion();
   const { categorias, error, recargar } = useCarta();
   const { cantidadTotal, subtotal } = useCarrito();
+  const { tarjeta } = useTarjeta();
   const [elegida, setElegida] = useState<number | null>(null);
   const [recargando, setRecargando] = useState(false);
 
@@ -33,6 +36,28 @@ export default function CartaCliente() {
         </View>
       </View>
 
+      {tarjeta ? (
+        <Pressable
+          role="link"
+          onPress={() => router.push('/cliente/sellos')}
+          style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => [
+            estilos.sellos,
+            pressed && { opacity: 0.8 },
+            focused && estilos.foco,
+          ]}
+        >
+          <View style={estilos.contadorCarrito}>
+            <Text style={[tipo.chico, { fontFamily: fuente.textoBold, color: color.crema }]}>
+              {tarjeta.gratis > 0 ? tarjeta.gratis : `${tarjeta.sellos}/${tarjeta.meta}`}
+            </Text>
+          </View>
+          <Text style={[tipo.chico, { flex: 1, color: color.crema }]}>
+            {tarjeta.gratis > 0 ? textoGratis(tarjeta.gratis) : 'sellos para tu café gratis'}
+          </Text>
+          <Text style={[tipo.chico, { fontFamily: fuente.textoBold, color: color.caramelo, textDecorationLine: 'underline' }]}>Ver tarjeta</Text>
+        </Pressable>
+      ) : null}
+
       {categorias && (
         <View style={estilos.chips} role="tablist">
           {categorias.map((c) => {
@@ -43,6 +68,7 @@ export default function CartaCliente() {
                 role="tab"
                 aria-selected={esActiva}
                 onPress={() => setElegida(c.id)}
+                {...conEspacio(() => setElegida(c.id))}
                 style={({ focused }: { pressed: boolean; focused?: boolean }) => [estilos.chip, esActiva && estilos.chipActiva, focused && estilos.foco]}
               >
                 <Text style={[tipo.chico, { fontFamily: fuente.textoBold, color: esActiva ? color.espresso : color.crema }]}>{c.nombre}</Text>
@@ -140,6 +166,17 @@ function FilaProducto({ producto }: { producto: Producto }) {
 
 const estilos = StyleSheet.create({
   encabezado: { flexDirection: 'row', alignItems: 'flex-start', gap: espacio[3], paddingTop: espacio[4], paddingBottom: espacio[3] },
+  sellos: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacio[2],
+    minHeight: 48,
+    paddingHorizontal: espacio[3],
+    marginBottom: espacio[3],
+    borderRadius: radio.md,
+    borderWidth: 1,
+    borderColor: color.tostado,
+  },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio[2], marginBottom: espacio[3] },
   chip: {
     minHeight: 44,

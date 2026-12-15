@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { AvisoSalida } from '@/componentes/aviso-salida';
 import { ProveedorCarrito } from '@/lib/carrito';
 import { ProveedorCarta } from '@/lib/carta';
 import { color } from '@/tema';
@@ -14,7 +15,9 @@ export default function LayoutCliente() {
           <Stack.Screen name="carrito" />
           <Stack.Screen name="pedidos" />
           <Stack.Screen name="pedido/[id]" />
+          <Stack.Screen name="sellos" />
         </Stack>
+        <AvisoSalida />
       </ProveedorCarrito>
     </ProveedorCarta>
   );
