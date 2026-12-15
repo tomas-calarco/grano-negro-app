@@ -5,3 +5,6 @@ node_modules
 
 # Copia generada en cada npm install
 app/public/maplibre/
+
+# Archivo de Firebase (a EAS se sube como variable secreta)
+google-services.json
