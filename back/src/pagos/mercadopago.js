@@ -49,12 +49,15 @@ export async function crearOrden(pedido) {
   // Al volver de pagar, la app abre el detalle del pedido, que confirma el pago con el servidor
   const vuelta = `${urlApp()}/cliente/pedido/${pedido.id}`
   const minutos = Math.max(1, Math.round((new Date(pedido.pagoVenceEl) - Date.now()) / 60000))
-  const items = pedido.items.map((i) => ({
-    external_code: String(i.productoId),
-    title: i.producto.nombre,
-    quantity: i.cantidad,
-    unit_price: monto(i.precioUnitario),
-  }))
+  // El café gratis de la tarjeta de sellos no se manda: los ítems tienen que sumar el total
+  const items = pedido.items
+    .filter((i) => i.cantidad > i.gratis)
+    .map((i) => ({
+      external_code: String(i.productoId),
+      title: i.producto.nombre,
+      quantity: i.cantidad - i.gratis,
+      unit_price: monto(i.precioUnitario),
+    }))
   if (pedido.costoEnvio > 0) items.push({ external_code: 'envio', title: 'Envío', quantity: 1, unit_price: monto(pedido.costoEnvio) })
 
   const orden = await pedirMp('/v1/orders', {

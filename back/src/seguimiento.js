@@ -149,6 +149,30 @@ export function reanudarSimulacion(viaje, pedidoId) {
   return new Date(Date.now() - parada.fraccion * dur)
 }
 
+// Punto [lng, lat] a una fracción (0 a 1) del recorrido, medido por distancia
+function puntoEn(puntos, fraccion) {
+  let falta = largoKm(puntos) * fraccion
+  for (let i = 1; i < puntos.length; i++) {
+    const km = distanciaKm(aLatLng(puntos[i - 1]), aLatLng(puntos[i]))
+    if (falta <= km) {
+      const t = km ? falta / km : 0
+      return puntos[i - 1].map((v, eje) => v + (puntos[i][eje] - v) * t)
+    }
+    falta -= km
+  }
+  return puntos[puntos.length - 1]
+}
+
+// ¿La moto está en la casa de este pedido? La posición la calcula el servidor: no se usa ninguna que mande la app.
+// Alcanza con estar cerca del pin, o en la parada del recorrido (si el pin quedó lejos de la calle).
+export function llegoA(viaje, pedido) {
+  const parada = viaje.paradas.find((p) => p.pedidoId === pedido.id)
+  if (!parada || !viaje.simInicio) return false
+  const progreso = progresoDe(viaje)
+  if (progreso >= parada.fraccion) return true
+  return distanciaKm(aLatLng(puntoEn(viaje.ruta, progreso)), destinoDe(pedido)) * 1000 <= NEGOCIO.metrosParaEntregar
+}
+
 const CINCO_MIN = 5 * 60 * 1000
 
 // Rango de llegada a una parada, redondeado a 5 minutos. Nunca es exacto, por eso es un rango.
@@ -219,6 +243,7 @@ export function seguimientoRepartidor(viaje, pedidos) {
     id: viaje.id,
     ruta: viaje.ruta,
     tramo: [0, 1],
+    metrosParaEntregar: NEGOCIO.metrosParaEntregar,
     paradas: viaje.paradas.map((p, i) => {
       const pedido = pedidos.find((x) => x.id === p.pedidoId)
       const d = pedido ? destinoDe(pedido) : NEGOCIO.destinoPorDefecto

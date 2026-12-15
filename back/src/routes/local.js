@@ -2,8 +2,10 @@ import { Router } from 'express'
 import { prisma } from '../db.js'
 import { requerirAuth } from '../auth.js'
 import { NEGOCIO } from '../config.js'
-import { avisoLejania, sugerirRepartidor } from '../seguimiento.js'
+import { sinCodigo } from '../codigo-entrega.js'
+import { avisoLejania, reanudarSimulacion, sugerirRepartidor } from '../seguimiento.js'
 import { vencerSiToca } from '../pagos/pagos.js'
+import { promedios, SIN_CALIFICAR } from '../calificaciones.js'
 
 // Los pedidos con Mercado Pago le llegan al local recién cuando el pago está aprobado
 const pagoListo = { OR: [{ medioPago: 'EFECTIVO' }, { estadoPago: 'APROBADO' }] }
@@ -21,7 +23,7 @@ const incluirPedido = {
   items: { include: { producto: { select: { nombre: true } } } },
 }
 
-// Qué cambios de estado puede hacer el local. "En camino" lo marca el repartidor (etapa 4).
+// Qué cambios de estado puede hacer el local. "En camino" lo marca el repartidor.
 function cambiosPermitidos(pedido) {
   switch (pedido.estado) {
     case 'RECIBIDO':
@@ -30,6 +32,9 @@ function cambiosPermitidos(pedido) {
       return ['LISTO', 'CANCELADO']
     case 'LISTO':
       return pedido.tipoEntrega === 'RETIRO' ? ['ENTREGADO', 'CANCELADO'] : ['CANCELADO']
+    // Solo si el cliente no atiende o no tiene el código: queda anotado como "sin código"
+    case 'EN_CAMINO':
+      return ['ENTREGADO']
     default:
       return []
   }
@@ -48,12 +53,13 @@ localRouter.get('/pedidos', async (req, res) => {
   const inicioDelDia = new Date()
   inicioDelDia.setHours(0, 0, 0, 0)
   const [activos, terminadosHoy] = await Promise.all([
-    prisma.pedido.findMany({ where: { estado: { in: ACTIVOS }, ...pagoListo }, orderBy: { creadoEn: 'asc' }, include: incluirPedido }),
+    prisma.pedido.findMany({ where: { estado: { in: ACTIVOS }, ...pagoListo }, orderBy: { creadoEn: 'asc' }, include: incluirPedido, omit: sinCodigo }),
     prisma.pedido.findMany({
       where: { estado: { in: ['ENTREGADO', 'CANCELADO'] }, actualizadoEn: { gte: inicioDelDia }, ...pagoListo },
       orderBy: { actualizadoEn: 'desc' },
       take: 30,
       include: incluirPedido,
+      omit: sinCodigo,
     }),
   ])
   // Sugerencia de repartidor para los envíos sin asignar: el del local no tiene que mirar direcciones
@@ -83,11 +89,19 @@ localRouter.patch('/pedidos/:id/estado', async (req, res) => {
     return res.status(400).json({ error: 'Asigná un repartidor antes de marcarlo como listo.' })
   }
 
-  // Solo se actualiza si el estado no cambió mientras tanto (dos pestañas abiertas, por ejemplo)
-  const { count } = await prisma.pedido.updateMany({ where: { id, estado: pedido.estado }, data: { estado: nuevo } })
-  if (count === 0) return res.status(409).json({ error: 'El pedido cambió mientras tanto. Actualizá la lista.' })
+  // Cerrar un envío desde el panel: si la moto estaba esperando en esa casa, sigue el viaje
+  const sinElCodigo = pedido.estado === 'EN_CAMINO'
+  const viaje = sinElCodigo && pedido.viajeId
+    ? await prisma.viaje.findUnique({ where: { id: pedido.viajeId }, include: { pedidos: { select: { id: true, estado: true } } } })
+    : null
+  const nuevoInicio = viaje && reanudarSimulacion(viaje, id)
 
-  const actualizado = await prisma.pedido.findUnique({ where: { id }, include: incluirPedido })
+  // Solo se actualiza si el estado no cambió mientras tanto (dos pestañas abiertas, por ejemplo)
+  const { count } = await prisma.pedido.updateMany({ where: { id, estado: pedido.estado }, data: { estado: nuevo, ...(sinElCodigo && { entregadoSinCodigo: true }) } })
+  if (count === 0) return res.status(409).json({ error: 'El pedido cambió mientras tanto. Actualizá la lista.' })
+  if (nuevoInicio) await prisma.viaje.update({ where: { id: viaje.id }, data: { simInicio: nuevoInicio } })
+
+  const actualizado = await prisma.pedido.findUnique({ where: { id }, include: incluirPedido, omit: sinCodigo })
   res.json({ pedido: { ...actualizado, cambiosPermitidos: cambiosPermitidos(actualizado) } })
 })
 
@@ -117,7 +131,7 @@ localRouter.patch('/pedidos/:id/repartidor', async (req, res) => {
     return res.status(400).json({ error: 'Un envío listo tiene que tener repartidor.' })
   }
 
-  const actualizado = await prisma.pedido.update({ where: { id }, data: { repartidorId }, include: incluirPedido })
+  const actualizado = await prisma.pedido.update({ where: { id }, data: { repartidorId }, include: incluirPedido, omit: sinCodigo })
   res.json({ pedido: { ...actualizado, cambiosPermitidos: cambiosPermitidos(actualizado) } })
 })
 
@@ -143,7 +157,16 @@ localRouter.get('/repartidores', async (req, res) => {
     select: { id: true, nombre: true },
     orderBy: { nombre: 'asc' },
   })
-  res.json({ repartidores })
+  const [notas, ultimas] = await Promise.all([
+    promedios(repartidores.map((r) => r.id)),
+    prisma.calificacion.findMany({
+      where: { comentario: { not: null } },
+      orderBy: { creadoEn: 'desc' },
+      take: 10,
+      select: { id: true, estrellas: true, comentario: true, pedidoId: true, repartidor: { select: { nombre: true } } },
+    }),
+  ])
+  res.json({ repartidores: repartidores.map((r) => ({ ...r, ...(notas.get(r.id) ?? SIN_CALIFICAR) })), ultimas })
 })
 
 // ---- Carta ----

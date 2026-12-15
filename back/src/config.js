@@ -5,6 +5,8 @@ export const NEGOCIO = {
   maxItemsPorPedido: 30,
   // Minutos para pagar con Mercado Pago antes de que el pedido se cancele solo
   minutosParaPagar: 30,
+  // Tarjeta de sellos: con 9 cafés entregados, el 10.º es gratis
+  sellosParaGratis: 9,
 
   // Ubicación del local: Palermo, Buenos Aires (PLACEHOLDER)
   local: { lat: -34.5889, lng: -58.4306 },
@@ -25,6 +27,12 @@ export const NEGOCIO = {
   minutosPorEntrega: 3,
   // Margen del rango de llegada, en minutos
   margenLlegadaMin: 10,
+
+  // Qué tan cerca de la casa tiene que estar la moto para marcar "Entregado", en metros (PLACEHOLDER)
+  metrosParaEntregar: 150,
+  // Código de entrega: después de estos intentos fallidos se bloquea unos minutos (PLACEHOLDER)
+  intentosCodigo: 5,
+  minutosBloqueoCodigo: 5,
 
   // Cuánto dura el viaje simulado completo, en segundos
   duracionSimulacionSeg: 60,

@@ -5,6 +5,9 @@ import { NEGOCIO } from '../config.js'
 import { distanciaKm, seguimientoCliente } from '../seguimiento.js'
 import { direccionDe } from '../geo.js'
 import { crearOrden, ErrorMercadoPago, mpActivo } from '../pagos/mercadopago.js'
+import { aplicarCafeGratis, tarjetaDe } from '../sellos.js'
+import { nuevoCodigo } from '../codigo-entrega.js'
+import { tokenPushValido } from '../avisos.js'
 import { vencerSiToca, verificarPago } from '../pagos/pagos.js'
 
 export const pedidosRouter = Router()
@@ -13,6 +16,7 @@ export const pedidosRouter = Router()
 pedidosRouter.use(requerirAuth('CLIENTE'))
 
 const incluirDetalle = {
+  calificacion: { select: { estrellas: true, comentario: true } },
   items: { include: { producto: { select: { nombre: true, imagen: true } } } },
 }
 
@@ -31,7 +35,7 @@ async function armarItems(itemsPedidos) {
   const ids = [...new Set(itemsPedidos.map((i) => Number(i?.productoId)))]
   const productos = await prisma.producto.findMany({
     where: { id: { in: ids.filter(Number.isInteger) }, disponible: true },
-    include: { grupos: { include: { opciones: true } } },
+    include: { categoria: { select: { sumaSello: true } }, grupos: { include: { opciones: true } } },
   })
   const porId = new Map(productos.map((p) => [p.id, p]))
 
@@ -61,7 +65,7 @@ async function armarItems(itemsPedidos) {
     // Si quedó alguna opción que no corresponde a este producto, el pedido es inválido
     if (elegidas.size > 0) throw new ErrorPedido(`Hay opciones que no van con ${producto.nombre}.`)
 
-    return { productoId: producto.id, cantidad, precioUnitario: producto.precio + recargo, opciones: nombres }
+    return { productoId: producto.id, cantidad, precioUnitario: producto.precio + recargo, opciones: nombres, sumaSello: producto.categoria.sumaSello, gratis: 0 }
   })
 }
 
@@ -105,7 +109,7 @@ pedidosRouter.post('/', async (req, res) => {
     direccion = [direccion, `entre ${entreCalles}`, piso && `Piso ${piso}`, depto && `Depto ${depto}`].filter(Boolean).join(' · ').slice(0, 200)
   }
 
-  const medioPago = req.body?.medioPago === 'MERCADO_PAGO' ? 'MERCADO_PAGO' : 'EFECTIVO'
+  let medioPago = req.body?.medioPago === 'MERCADO_PAGO' ? 'MERCADO_PAGO' : 'EFECTIVO'
   if (medioPago === 'MERCADO_PAGO' && !mpActivo()) {
     return res.status(503).json({ error: 'Mercado Pago no está disponible en este momento. Podés pagar en efectivo.' })
   }
@@ -121,7 +125,15 @@ pedidosRouter.post('/', async (req, res) => {
   const subtotal = items.reduce((s, i) => s + i.precioUnitario * i.cantidad, 0)
   const costoEnvio = tipoEntrega === 'ENVIO' ? NEGOCIO.costoEnvio : 0
 
-  const pedido = await prisma.pedido.create({
+  // Canje del café gratis: el descuento lo calcula el servidor
+  const usarGratis = req.body?.usarCafeGratis === true
+  const descuento = usarGratis ? aplicarCafeGratis(items) : 0
+  if (usarGratis && !descuento) return res.status(400).json({ error: 'Para usar tu café gratis, agregá un café al pedido.' })
+  const total = subtotal + costoEnvio - descuento
+  // Si no queda nada por pagar, no hace falta pasar por Mercado Pago
+  if (total === 0) medioPago = 'EFECTIVO'
+
+  const crear = (db) => db.pedido.create({
     data: {
       clienteId: req.usuario.id,
       tipoEntrega,
@@ -131,15 +143,30 @@ pedidosRouter.post('/', async (req, res) => {
         pagoVenceEl: new Date(Date.now() + NEGOCIO.minutosParaPagar * 60 * 1000),
       }),
       direccion: tipoEntrega === 'ENVIO' ? direccion : null,
+      codigoEntrega: tipoEntrega === 'ENVIO' ? nuevoCodigo() : null,
       lat,
       lng,
       notas,
       costoEnvio,
-      total: subtotal + costoEnvio,
+      descuento,
+      total,
       items: { create: items },
     },
     include: incluirDetalle,
   })
+
+  let pedido
+  if (usarGratis) {
+    // Se bloquea la fila del cliente: dos pedidos a la vez no pueden usar el mismo café gratis
+    pedido = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Usuario" WHERE id = ${req.usuario.id} FOR UPDATE`
+      const { gratis } = await tarjetaDe(req.usuario.id, tx)
+      return gratis > 0 ? crear(tx) : null
+    }, { timeout: 15000, maxWait: 10000 })
+    if (!pedido) return res.status(409).json({ error: 'Todavía no tenés un café gratis disponible.' })
+  } else {
+    pedido = await crear(prisma)
+  }
   if (medioPago === 'EFECTIVO') return res.status(201).json({ pedido })
 
   // Con Mercado Pago: se arma la orden con el total del servidor y se devuelve el link para pagar
@@ -174,13 +201,65 @@ pedidosRouter.get('/', async (req, res) => {
   res.json({ pedidos })
 })
 
+// Mi tarjeta de sellos
+pedidosRouter.get('/sellos', async (req, res) => {
+  res.json(await tarjetaDe(req.usuario.id))
+})
+
+// Mis pedidos que están en la calle, para el aviso "Tu pedido salió" dentro de la app
+pedidosRouter.get('/en-camino', async (req, res) => {
+  const pedidos = await prisma.pedido.findMany({
+    where: { clienteId: req.usuario.id, estado: 'EN_CAMINO' },
+    select: { id: true },
+    orderBy: { id: 'asc' },
+  })
+  res.json({ pedidos })
+})
+
+// Guardar o sacar el celular que recibe los avisos push
+pedidosRouter.post('/dispositivo', async (req, res) => {
+  const token = req.body?.token
+  if (!tokenPushValido(token)) return res.status(400).json({ error: 'Ese dispositivo no es válido.' })
+  await prisma.dispositivo.upsert({ where: { token }, create: { token, usuarioId: req.usuario.id }, update: { usuarioId: req.usuario.id } })
+  res.json({ ok: true })
+})
+pedidosRouter.delete('/dispositivo', async (req, res) => {
+  await prisma.dispositivo.deleteMany({ where: { token: String(req.body?.token ?? ''), usuarioId: req.usuario.id } })
+  res.json({ ok: true })
+})
+
+// Calificar al repartidor: una vez por pedido, solo envíos entregados
+pedidosRouter.post('/:id/calificar', async (req, res) => {
+  const id = Number(req.params.id)
+  const pedido = Number.isInteger(id) && (await prisma.pedido.findFirst({ where: { id, clienteId: req.usuario.id } }))
+  if (!pedido) return res.status(404).json({ error: 'No encontramos ese pedido.' })
+  if (pedido.estado !== 'ENTREGADO' || pedido.tipoEntrega !== 'ENVIO' || !pedido.repartidorId) {
+    return res.status(409).json({ error: 'Podés calificar al repartidor cuando te entregue el pedido.' })
+  }
+  const estrellas = req.body?.estrellas
+  if (!Number.isInteger(estrellas) || estrellas < 1 || estrellas > 5) {
+    return res.status(400).json({ error: 'Elegí de 1 a 5 estrellas.' })
+  }
+  const comentario = String(req.body?.comentario ?? '').trim().slice(0, 300) || null
+  try {
+    const calificacion = await prisma.calificacion.create({
+      data: { pedidoId: id, repartidorId: pedido.repartidorId, estrellas, comentario },
+      select: { estrellas: true, comentario: true },
+    })
+    res.status(201).json({ calificacion })
+  } catch (error) {
+    if (error.code === 'P2002') return res.status(409).json({ error: 'Ya calificaste esta entrega.' })
+    throw error
+  }
+})
+
 // Un pedido mío (si no es del cliente, responde como si no existiera)
 pedidosRouter.get('/:id', async (req, res) => {
   const id = Number(req.params.id)
   if (!Number.isInteger(id)) return res.status(404).json({ error: 'No encontramos ese pedido.' })
   const pedido = await prisma.pedido.findFirst({
     where: { id, clienteId: req.usuario.id },
-    include: { ...incluirDetalle, viaje: { include: { pedidos: { select: { id: true, estado: true } } } } },
+    include: { ...incluirDetalle, repartidor: { select: { nombre: true } }, viaje: { include: { pedidos: { select: { id: true, estado: true } } } } },
   })
   if (!pedido) return res.status(404).json({ error: 'No encontramos ese pedido.' })
   // Si espera el pago, le preguntamos a Mercado Pago cómo está (al volver de pagar, por ejemplo)

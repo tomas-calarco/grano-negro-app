@@ -32,7 +32,7 @@ const GRUPOS = [
 
 const CARTA = [
   {
-    categoria: 'Cafés',
+    categoria: 'Cafés', sumaSello: true,
     productos: [
       { nombre: 'Espresso', descripcion: 'Corto, intenso y con crema avellana.', precio: 3500, imagen: '/img/espresso.webp', grupos: ['Extras'] },
       { nombre: 'Americano', descripcion: 'Espresso estirado con agua caliente.', precio: 3800, grupos: ['Tamaño', 'Extras'] },
@@ -90,6 +90,7 @@ async function main() {
       data: {
         nombre: cat.categoria,
         orden: i,
+        sumaSello: cat.sumaSello ?? false,
         productos: {
           create: cat.productos.map((p, j) => ({
             nombre: p.nombre,
@@ -104,7 +105,7 @@ async function main() {
     })
   }
 
-  console.log('Seed listo: 3 cuentas demo, carta con', CARTA.flatMap((c) => c.productos).length, 'productos.')
+  console.log('Seed listo: 4 cuentas demo, carta con', CARTA.flatMap((c) => c.productos).length, 'productos.')
 }
 
 main()

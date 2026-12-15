@@ -53,12 +53,40 @@ model Usuario {
   pedidos  Pedido[] @relation("PedidosCliente")
   entregas Pedido[] @relation("PedidosRepartidor")
   viajes   Viaje[]
+  calificaciones Calificacion[]
+  dispositivos   Dispositivo[]
+}
+
+// Celulares que pidieron recibir avisos (etapa 6). El token lo da Expo.
+model Dispositivo {
+  token     String  @id
+  usuarioId Int
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
+}
+
+// Calificación del cliente al repartidor: una sola por pedido
+model Calificacion {
+  id           Int      @id @default(autoincrement())
+  // De 1 a 5
+  estrellas    Int
+  comentario   String?
+  creadoEn     DateTime @default(now())
+  pedidoId     Int      @unique
+  pedido       Pedido   @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  repartidorId Int
+  repartidor   Usuario  @relation(fields: [repartidorId], references: [id])
+
+  @@index([repartidorId])
 }
 
 model Categoria {
   id        Int        @id @default(autoincrement())
   nombre    String     @unique
   orden     Int        @default(0)
+  // Si cada producto entregado de esta categoría suma un sello (los cafés)
+  sumaSello Boolean    @default(false)
   productos Producto[]
 }
 
@@ -117,11 +145,19 @@ model Pedido {
   lng           Float?
   // Costo de envío y total calculados en el servidor, nunca los que manda el navegador
   costoEnvio    Int          @default(0)
+  // Lo que se descontó por el café gratis de la tarjeta de sellos
+  descuento     Int          @default(0)
   total         Int
   notas         String?
   // Salida del repartidor (etapa 4): en qué viaje va y en qué número de parada
   viajeId       Int?
   parada        Int?
+  // Código de 4 números que el cliente le dice al repartidor en la puerta (solo envíos)
+  codigoEntrega        String?
+  intentosCodigo       Int       @default(0)
+  codigoBloqueadoHasta DateTime?
+  // El local lo cerró desde el panel porque el cliente no atendió o no tenía el código
+  entregadoSinCodigo   Boolean   @default(false)
   creadoEn      DateTime     @default(now())
   actualizadoEn DateTime     @updatedAt
 
@@ -131,7 +167,8 @@ model Pedido {
   repartidor   Usuario? @relation("PedidosRepartidor", fields: [repartidorId], references: [id])
   viaje        Viaje?   @relation(fields: [viajeId], references: [id])
 
-  items ItemPedido[]
+  items        ItemPedido[]
+  calificacion Calificacion?
 }
 
 model ItemPedido {
@@ -141,6 +178,9 @@ model ItemPedido {
   precioUnitario Int
   // Opciones elegidas como texto, por ejemplo ["Grande", "Leche de avena"]
   opciones       Json   @default("[]")
+  // Tarjeta de sellos: si este producto suma sello, y cuántas unidades fueron gratis (copiado al pedir)
+  sumaSello      Boolean @default(false)
+  gratis         Int     @default(0)
 
   pedidoId   Int
   pedido     Pedido   @relation(fields: [pedidoId], references: [id], onDelete: Cascade)

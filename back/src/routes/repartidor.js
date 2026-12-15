@@ -2,7 +2,10 @@ import { Router } from 'express'
 import { prisma } from '../db.js'
 import { requerirAuth } from '../auth.js'
 import { NEGOCIO } from '../config.js'
-import { calcularRecorrido, destinoDe, ordenarParadas, reanudarSimulacion, seguimientoRepartidor } from '../seguimiento.js'
+import { comprobarCodigo, sinCodigo } from '../codigo-entrega.js'
+import { avisarSalida } from '../avisos.js'
+import { promedios, SIN_CALIFICAR } from '../calificaciones.js'
+import { calcularRecorrido, destinoDe, llegoA, ordenarParadas, reanudarSimulacion, seguimientoRepartidor } from '../seguimiento.js'
 
 export const repartidorRouter = Router()
 
@@ -23,20 +26,30 @@ async function viajeActivo(repartidorId) {
   if (!enCamino) return null
   return prisma.viaje.findUnique({
     where: { id: enCamino.viajeId },
-    include: { pedidos: { include: incluir, orderBy: { parada: 'asc' } } },
+    include: { pedidos: { include: incluir, omit: sinCodigo, orderBy: { parada: 'asc' } } },
   })
 }
 
 repartidorRouter.get('/pedidos', async (req, res) => {
-  const [viaje, esperando] = await Promise.all([
+  const [viaje, esperando, notas, comentarios] = await Promise.all([
     viajeActivo(req.usuario.id),
     prisma.pedido.findMany({
       where: { repartidorId: req.usuario.id, estado: { in: ['EN_PREPARACION', 'LISTO'] } },
       orderBy: { creadoEn: 'asc' },
       include: incluir,
+      omit: sinCodigo,
+    }),
+    promedios([req.usuario.id]),
+    // Los últimos comentarios, sin decir de quién son
+    prisma.calificacion.findMany({
+      where: { repartidorId: req.usuario.id, comentario: { not: null } },
+      orderBy: { creadoEn: 'desc' },
+      take: 5,
+      select: { id: true, estrellas: true, comentario: true },
     }),
   ])
   res.json({
+    calificacion: { ...(notas.get(req.usuario.id) ?? SIN_CALIFICAR), comentarios },
     viaje: viaje
       ? { ...seguimientoRepartidor(viaje, viaje.pedidos), pedidos: viaje.pedidos }
       : null,
@@ -80,6 +93,8 @@ repartidorRouter.post('/salir', async (req, res) => {
     return res.status(409).json({ error: 'Algún pedido cambió mientras tanto. Actualizá la lista.' })
   }
   res.status(201).json({ ok: true })
+  // Después de responder: el aviso push no frena al repartidor
+  avisarSalida(orden)
 })
 
 // "Simular viaje": la moto recorre todo el trayecto sola (para la demo, sin moverse de verdad)
@@ -92,18 +107,21 @@ repartidorRouter.post('/viajes/:id/simular', async (req, res) => {
   res.json({ ok: true })
 })
 
-// "Entregado": una parada del viaje
+// "Entregado": una parada del viaje. Hace falta haber llegado y el código que tiene el cliente.
 repartidorRouter.post('/pedidos/:id/entregar', async (req, res) => {
   const id = Number(req.params.id)
   // Si la moto estaba esperando en esta casa, la simulación sigue desde acá
   const viaje = await viajeActivo(req.usuario.id)
-  const nuevoInicio = viaje ? reanudarSimulacion(viaje, id) : null
-  const { count } = Number.isInteger(id)
-    ? await prisma.pedido.updateMany({
-        where: { id, repartidorId: req.usuario.id, estado: 'EN_CAMINO' },
-        data: { estado: 'ENTREGADO' },
-      })
-    : { count: 0 }
+  const pedido = viaje?.pedidos.find((p) => p.id === id && p.estado === 'EN_CAMINO')
+  if (!pedido) return res.status(409).json({ error: 'Ese pedido no está en camino con vos. Actualizá la lista.' })
+  if (!llegoA(viaje, pedido)) return res.status(409).json({ error: 'Todavía no llegaste a la dirección.' })
+  const problema = await comprobarCodigo(id, req.body?.codigo)
+  if (problema) return res.status(problema.status).json({ error: problema.error })
+  const nuevoInicio = reanudarSimulacion(viaje, id)
+  const { count } = await prisma.pedido.updateMany({
+    where: { id, repartidorId: req.usuario.id, estado: 'EN_CAMINO' },
+    data: { estado: 'ENTREGADO' },
+  })
   if (count === 0) return res.status(409).json({ error: 'Ese pedido no está en camino con vos. Actualizá la lista.' })
   if (nuevoInicio) await prisma.viaje.update({ where: { id: viaje.id }, data: { simInicio: nuevoInicio } })
   res.json({ ok: true })
