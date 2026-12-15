@@ -256,6 +256,12 @@ h1, h2, p { margin: 0; }
 .terminados summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
 .terminados ul { margin: 0; padding-left: var(--s-4); display: grid; gap: var(--s-1); }
 
+.repartidores { margin-top: var(--s-5); }
+.repartidores__lista { list-style: none; margin: var(--s-3) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-3); }
+.repartidores__lista li { display: grid; gap: var(--s-1); min-width: 220px; padding: var(--s-3); border-radius: var(--r-md); background: var(--tostado); }
+.repartidores .terminados { margin-top: var(--s-3); }
+.estrellas { color: var(--aviso); letter-spacing: 1px; white-space: nowrap; }
+
 /* Carta editable */
 .tarjeta-form { margin-bottom: var(--s-6); padding: var(--s-4); border-radius: var(--r-md); background: var(--tostado); display: grid; gap: var(--s-3); }
 .lista-carta { list-style: none; margin: 0; padding: 0; border-radius: var(--r-md); background: var(--tostado); }

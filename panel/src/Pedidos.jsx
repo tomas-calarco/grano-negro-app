@@ -28,6 +28,7 @@ export default function Pedidos({ onPorConfirmar, onError }) {
   const [pedidos, setPedidos] = useState(null)
   const [terminados, setTerminados] = useState([])
   const [repartidores, setRepartidores] = useState([])
+  const [ultimas, setUltimas] = useState([])
   const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState(null)
   const [aviso, setAviso] = useState('')
@@ -67,8 +68,14 @@ export default function Pedidos({ onPorConfirmar, onError }) {
       timer = setTimeout(tick, CADA_MS)
     }
     tick()
-    api('/api/local/repartidores').then((d) => setRepartidores(d.repartidores)).catch(() => {})
-    return () => clearTimeout(timer)
+    // Repartidores y sus calificaciones: una vez por minuto alcanza
+    const pedirRepartidores = () =>
+      api('/api/local/repartidores')
+        .then((d) => { setRepartidores(d.repartidores); setUltimas(d.ultimas) })
+        .catch(() => {})
+    pedirRepartidores()
+    const cadaMinuto = setInterval(() => { if (!document.hidden) pedirRepartidores() }, 60000)
+    return () => { clearTimeout(timer); clearInterval(cadaMinuto) }
   }, [cargar])
 
   useEffect(() => () => onPorConfirmar(0), [onPorConfirmar])
@@ -78,6 +85,7 @@ export default function Pedidos({ onPorConfirmar, onError }) {
   }
 
   async function cambiarEstado(pedido, estado) {
+    if (pedido.estado === 'EN_CAMINO' && !window.confirm(`¿Cerrar el pedido #${pedido.id} sin el código del cliente? Hacelo solo si ${pedido.repartidor?.nombre ?? 'el repartidor'} te confirmó que lo entregó. Queda anotado.`)) return
     const devolver = pedido.medioPago === 'MERCADO_PAGO' ? ' Ya está pagado con Mercado Pago: después devolvé la plata desde tu cuenta de Mercado Pago.' : ''
     if (estado === 'CANCELADO' && !window.confirm(`¿Cancelar el pedido #${pedido.id}? Esto no se puede deshacer.${devolver}`)) return
     setOcupado(pedido.id)
@@ -164,6 +172,40 @@ export default function Pedidos({ onPorConfirmar, onError }) {
         </div>
       )}
 
+      {repartidores.length > 0 && (
+        <section className="repartidores" aria-labelledby="titulo-repartidores">
+          <h2 id="titulo-repartidores" className="columna__titulo">Repartidores</h2>
+          <ul className="repartidores__lista">
+            {repartidores.map((r) => (
+              <li key={r.id}>
+                <strong>{r.nombre}</strong>
+                {r.promedio === null ? (
+                  <span className="suave">Sin calificaciones</span>
+                ) : (
+                  <span>
+                    <Estrellas valor={r.promedio} /> {r.promedio.toLocaleString('es-AR')}{' '}
+                    <span className="suave">({r.cantidad})</span>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          {ultimas.length > 0 && (
+            <details className="terminados">
+              <summary>Últimos comentarios ({ultimas.length})</summary>
+              <ul>
+                {ultimas.map((c) => (
+                  <li key={c.id}>
+                    <strong>{c.repartidor.nombre}</strong> · pedido #{c.pedidoId} · <Estrellas valor={c.estrellas} />{' '}
+                    <span className="suave">“{c.comentario}”</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
+
       {terminados.length > 0 && (
         <details className="terminados">
           <summary>Terminados hoy ({terminados.length})</summary>
@@ -172,7 +214,7 @@ export default function Pedidos({ onPorConfirmar, onError }) {
               <li key={p.id}>
                 <strong>#{p.id}</strong> · {p.cliente.nombre} · {formatoPrecio(p.total)} ·{' '}
                 <span className={p.estado === 'CANCELADO' ? 'texto-error' : 'suave'}>
-                  {p.estado === 'CANCELADO' ? 'Cancelado' : 'Entregado'}
+                  {p.estado === 'CANCELADO' ? 'Cancelado' : p.entregadoSinCodigo ? 'Entregado sin código' : 'Entregado'}
                 </span>
               </li>
             ))}
@@ -183,8 +225,15 @@ export default function Pedidos({ onPorConfirmar, onError }) {
   )
 }
 
+function Estrellas({ valor }) {
+  const n = Math.round(valor)
+  return <span className="estrellas" role="img" aria-label={`${valor} de 5 estrellas`}>{'★'.repeat(n)}{'☆'.repeat(5 - n)}</span>
+}
+
 function TarjetaPedido({ pedido, nuevo, ahora, ocupado, repartidores, onEstado, onAsignar }) {
-  const principal = pedido.cambiosPermitidos.find((e) => e !== 'CANCELADO')
+  // Un envío en la calle lo cierra el repartidor con el código: acá es solo la excepción
+  const puedeCerrarSinCodigo = pedido.estado === 'EN_CAMINO' && pedido.cambiosPermitidos.includes('ENTREGADO')
+  const principal = puedeCerrarSinCodigo ? null : pedido.cambiosPermitidos.find((e) => e !== 'CANCELADO')
   const puedeCancelar = pedido.cambiosPermitidos.includes('CANCELADO')
   const esEnvio = pedido.tipoEntrega === 'ENVIO'
   const puedeAsignar = esEnvio && ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(pedido.estado)
@@ -217,7 +266,7 @@ function TarjetaPedido({ pedido, nuevo, ahora, ocupado, repartidores, onEstado, 
       {pedido.notas && <p className="pedido__notas">“{pedido.notas}”</p>}
 
       <p className="pedido__total">
-        <span>{pedido.medioPago === 'MERCADO_PAGO' ? 'Pagado con Mercado Pago' : 'Efectivo'}</span>
+        <span>{pedido.medioPago === 'MERCADO_PAGO' ? 'Pagado con Mercado Pago' : pedido.total === 0 ? 'Nada que cobrar' : 'Efectivo'}{pedido.descuento > 0 && ' · con café gratis'}</span>
         <strong>{formatoPrecio(pedido.total)}</strong>
       </p>
 
@@ -252,6 +301,12 @@ function TarjetaPedido({ pedido, nuevo, ahora, ocupado, repartidores, onEstado, 
       )}
       {esEnvio && pedido.estado === 'LISTO' && (
         <p className="suave">Esperando que {pedido.repartidor?.nombre ?? 'el repartidor'} lo retire.</p>
+      )}
+
+      {puedeCerrarSinCodigo && (
+        <button className="boton-quieto" disabled={ocupado} onClick={() => onEstado('ENTREGADO')}>
+          {ocupado ? 'Un momento…' : 'Entregado sin código'}
+        </button>
       )}
 
       {(principal || puedeCancelar) && (
