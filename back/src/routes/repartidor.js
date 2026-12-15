@@ -92,9 +92,9 @@ repartidorRouter.post('/salir', async (req, res) => {
   } catch {
     return res.status(409).json({ error: 'Algún pedido cambió mientras tanto. Actualizá la lista.' })
   }
+  // Se espera el aviso push (como mucho 4 segundos): en Vercel, lo que queda para después de responder se corta
+  await avisarSalida(orden)
   res.status(201).json({ ok: true })
-  // Después de responder: el aviso push no frena al repartidor
-  avisarSalida(orden)
 })
 
 // "Simular viaje": la moto recorre todo el trayecto sola (para la demo, sin moverse de verdad)

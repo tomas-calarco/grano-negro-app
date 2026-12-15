@@ -26,7 +26,7 @@ export async function avisarSalida(pedidos) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', accept: 'application/json' },
       body: JSON.stringify(mensajes),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(4000),
     })
     const { data } = await res.json()
     // Los celulares que desinstalaron la app se borran de la lista

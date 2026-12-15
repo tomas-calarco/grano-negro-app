@@ -1,5 +1,5 @@
 import { prisma } from '../db.js'
-import { buscarOrden, buscarOrdenPagadaDe, estaPagada, mpActivo } from './mercadopago.js'
+import { buscarOrden, estaPagada, mpActivo } from './mercadopago.js'
 
 // Lo que pasa con un pedido de Mercado Pago cuando se paga o cuando vence.
 // Todo se puede repetir sin problema: si Mercado Pago avisa dos veces el mismo pago, el resultado es el mismo.
@@ -18,12 +18,11 @@ async function cancelarSinPago(id, estadoPago = 'PENDIENTE') {
 // - Cancelada o vencida: el pedido se cancela.
 // - Rechazada: el pedido sigue esperando (el cliente puede probar con otra tarjeta) hasta que vence.
 export async function registrarOrden(orden) {
-  const id = Number(orden?.external_reference)
-  if (!Number.isInteger(id) || id <= 0) return null
-  const pedido = await prisma.pedido.findUnique({ where: { id } })
+  if (typeof orden?.id !== 'string') return null
+  // Se busca por el id de la orden que armamos: el número de pedido puede repetirse en otra tienda de la misma cuenta
+  const pedido = await prisma.pedido.findUnique({ where: { mpOrdenId: orden.id } })
   if (!pedido || pedido.medioPago !== 'MERCADO_PAGO') return null
-  // La orden tiene que ser la que armamos para este pedido
-  if (pedido.mpOrdenId && orden.id !== pedido.mpOrdenId) return pedido
+  const { id } = pedido
 
   if (orden.status === 'canceled' || orden.status === 'expired') {
     await cancelarSinPago(id)
@@ -70,8 +69,8 @@ export async function verificarPago(pedido) {
 
 async function vencerUno(pedido) {
   if (mpActivo() && pedido.mpOrdenId) {
-    const orden = await buscarOrdenPagadaDe(pedido)
-    if (orden) return registrarOrden(orden)
+    const orden = await buscarOrden(pedido.mpOrdenId)
+    if (estaPagada(orden)) return registrarOrden(orden)
   }
   return cancelarSinPago(pedido.id)
 }

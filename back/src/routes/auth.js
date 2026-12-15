@@ -2,27 +2,11 @@ import { Router } from 'express'
 import bcrypt from 'bcryptjs'
 import { prisma } from '../db.js'
 import { firmarToken, requerirAuth } from '../auth.js'
+import { limitar } from '../limite.js'
 
 export const authRouter = Router()
 
-// Límite simple de intentos por IP para frenar ataques de fuerza bruta
-const intentos = new Map()
-const VENTANA_MS = 15 * 60 * 1000
-const MAX_INTENTOS = 20
-
-function limitarIntentos(req, res, next) {
-  const ahora = Date.now()
-  const registro = intentos.get(req.ip)
-  if (!registro || ahora - registro.desde > VENTANA_MS) {
-    intentos.set(req.ip, { desde: ahora, cantidad: 1 })
-    return next()
-  }
-  registro.cantidad++
-  if (registro.cantidad > MAX_INTENTOS) {
-    return res.status(429).json({ error: 'Demasiados intentos. Probá de nuevo en unos minutos.' })
-  }
-  next()
-}
+const limitarIntentos = limitar({ maximo: 20, minutos: 15, mensaje: 'Demasiados intentos. Probá de nuevo en unos minutos.' })
 
 function usuarioPublico(u) {
   return { id: u.id, email: u.email, nombre: u.nombre, rol: u.rol }

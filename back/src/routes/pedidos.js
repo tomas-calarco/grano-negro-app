@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { prisma } from '../db.js'
 import { requerirAuth } from '../auth.js'
 import { NEGOCIO } from '../config.js'
+import { limitar } from '../limite.js'
 import { distanciaKm, seguimientoCliente } from '../seguimiento.js'
 import { direccionDe } from '../geo.js'
 import { crearOrden, ErrorMercadoPago, mpActivo } from '../pagos/mercadopago.js'
@@ -69,8 +70,10 @@ async function armarItems(itemsPedidos) {
   })
 }
 
+const limitarPedidos = limitar({ maximo: 20, minutos: 15, mensaje: 'Hiciste muchos pedidos seguidos. Probá de nuevo en unos minutos.' })
+
 // Crear un pedido, en efectivo o con Mercado Pago
-pedidosRouter.post('/', async (req, res) => {
+pedidosRouter.post('/', limitarPedidos, async (req, res) => {
   const tipoEntrega = req.body?.tipoEntrega
   if (!['RETIRO', 'ENVIO'].includes(tipoEntrega)) {
     return res.status(400).json({ error: 'Elegí si lo retirás o te lo enviamos.' })

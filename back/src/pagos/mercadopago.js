@@ -66,7 +66,8 @@ export async function crearOrden(pedido) {
     datos: {
       type: 'online',
       processing_mode: 'manual', // lo que pide la documentación para Checkout Pro
-      external_reference: String(pedido.id), // así, cuando llega un pago, sabemos de qué pedido es
+      // Con el nombre adelante: la cuenta puede tener pedidos de otra tienda con el mismo número
+      external_reference: `grano-negro-${pedido.id}`,
       total_amount: monto(pedido.total),
       description: `Pedido #${pedido.id} · Grano Negro`,
       expiration_time: `PT${minutos}M`,
@@ -90,19 +91,6 @@ export async function crearOrden(pedido) {
 // Trae una orden por su id. Devuelve null si no existe.
 export function buscarOrden(id) {
   return pedirMp(`/v1/orders/${encodeURIComponent(id)}`)
-}
-
-// Busca si un pedido tiene una orden pagada (por si el aviso de Mercado Pago no llegó)
-export async function buscarOrdenPagadaDe(pedido) {
-  const desde = new Date(new Date(pedido.creadoEn).getTime() - 60 * 60 * 1000).toISOString()
-  const parametros = new URLSearchParams({
-    begin_date: desde,
-    end_date: new Date().toISOString(),
-    external_reference: String(pedido.id),
-    status: 'processed',
-  })
-  const resultado = await pedirMp(`/v1/orders?${parametros}`)
-  return resultado?.data?.find((o) => estaPagada(o)) ?? null
 }
 
 export const estaPagada = (orden) => orden?.status === 'processed' && orden?.status_detail === 'accredited'

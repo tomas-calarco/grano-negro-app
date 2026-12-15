@@ -50,8 +50,10 @@ function leerId(valor) {
 // Pedidos activos + los terminados de hoy (para el resumen)
 localRouter.get('/pedidos', async (req, res) => {
   await vencerSiToca()
-  const inicioDelDia = new Date()
-  inicioDelDia.setHours(0, 0, 0, 0)
+  // La medianoche de Argentina (UTC-3, sin horario de verano): el servidor de Vercel está en otra zona horaria
+  const TRES_HORAS = 3 * 60 * 60 * 1000
+  const inicioDelDia = new Date(Date.now() - TRES_HORAS)
+  inicioDelDia.setUTCHours(3, 0, 0, 0)
   const [activos, terminadosHoy] = await Promise.all([
     prisma.pedido.findMany({ where: { estado: { in: ACTIVOS }, ...pagoListo }, orderBy: { creadoEn: 'asc' }, include: incluirPedido, omit: sinCodigo }),
     prisma.pedido.findMany({
