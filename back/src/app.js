@@ -7,11 +7,14 @@ import { repartidorRouter } from './routes/repartidor.js'
 import { pedidosRouter } from './routes/pedidos.js'
 import { localRouter } from './routes/local.js'
 import { geoRouter } from './routes/geo.js'
+import { demoRouter } from './routes/demo.js'
 import { pagosRouter } from './routes/pagos.js'
 import { mpActivo } from './pagos/mercadopago.js'
 import { NEGOCIO } from './config.js'
 
 export const app = express()
+// En Vercel hay un intermediario adelante: así req.ip es la de cada visitante (límite de intentos del login)
+if (process.env.VERCEL) app.set('trust proxy', 1)
 
 const origenes = (process.env.CORS_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean)
 app.use(cors({ origin: origenes }))
@@ -29,6 +32,7 @@ app.use('/api/pedidos', pedidosRouter)
 app.use('/api/local', localRouter)
 app.use('/api/geo', geoRouter)
 app.use('/api/pagos', pagosRouter)
+app.use('/api/demo', demoRouter)
 
 // Reglas públicas que la app muestra (el servidor igual las vuelve a aplicar)
 app.get('/api/negocio', (req, res) =>

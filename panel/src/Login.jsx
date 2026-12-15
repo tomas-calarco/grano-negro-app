@@ -44,7 +44,7 @@ export default function Login({ onEntrar }) {
         {error && <p id="login-error" className="error" role="alert">{error}</p>}
         <button className="boton" type="submit" disabled={enviando}>{enviando ? 'Un momento…' : 'Entrar'}</button>
       </form>
-      <p className="login__demo">Demo: <code>local@grano-negro.test</code> · <code>demo1234</code></p>
+      <p className="login__demo">Demo: <code>local@grano-negro.test</code> · <code>demo1234</code>. Los datos se reinician cada noche.</p>
     </main>
   )
 }

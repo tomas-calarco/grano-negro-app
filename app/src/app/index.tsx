@@ -86,6 +86,7 @@ export default function Login() {
                 </View>
               ))}
             </View>
+            <Text style={[tipo.chico, { color: color.textoSuave }]}>Es una demo con cuentas compartidas: no pongas datos reales. Todo se reinicia cada noche.</Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
